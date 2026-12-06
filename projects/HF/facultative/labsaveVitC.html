@@ -1,0 +1,2060 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Лаборатория витамина C — 3D-симулятор гигиены питания</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px;
+      padding: 12px 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
+    }
+
+    .mission-panel {
+      max-width: 440px;
+      flex: 1 1 280px;
+    }
+
+    .mission-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .mission-badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      background: #0284c7;
+      color: #fff;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    .mission-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-bottom: 4px;
+    }
+
+    .mission-desc {
+      font-size: 12.5px;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+
+    .vit-panel {
+      min-width: 260px;
+      flex: 0 1 320px;
+    }
+
+    .vit-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+
+    .vit-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    .vit-value {
+      font-size: 20px;
+      font-weight: 800;
+      color: #22c55e;
+      transition: color 0.3s ease;
+    }
+
+    .vit-bar-bg {
+      width: 100%;
+      height: 12px;
+      background: rgba(51, 65, 85, 0.9);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .vit-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #16a34a, #4ade80);
+      border-radius: 999px;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease;
+    }
+
+    .status-chips {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      font-size: 11.5px;
+    }
+
+    .chip {
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 7px;
+      padding: 4px 7px;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chip strong {
+      color: #38bdf8;
+      font-weight: 600;
+    }
+
+    /* Crosshair & Interaction Prompt */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    #crosshair::before,
+    #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+      transition: background 0.15s, transform 0.15s;
+    }
+
+    #crosshair::before {
+      top: 6px;
+      left: 0;
+      width: 14px;
+      height: 2px;
+    }
+
+    #crosshair::after {
+      left: 6px;
+      top: 0;
+      width: 2px;
+      height: 14px;
+    }
+
+    #crosshair.active::before,
+    #crosshair.active::after {
+      background: #4ade80;
+    }
+
+    #interact-prompt {
+      position: fixed;
+      top: calc(50% + 22px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #4ade80;
+      color: #f8fafc;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 15;
+      white-space: nowrap;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    #interact-prompt.visible {
+      opacity: 1;
+    }
+
+    #interact-prompt span.key {
+      background: #22c55e;
+      color: #052e16;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-right: 6px;
+      font-weight: 800;
+      font-size: 11.5px;
+    }
+
+    /* Bottom controls bar */
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .controls-hint {
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .kbd {
+      display: inline-block;
+      background: rgba(51, 65, 85, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 5px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .btn {
+      background: linear-gradient(180deg, #1e293b, #0f172a);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    .btn:hover {
+      border-color: #38bdf8;
+      transform: translateY(-1px);
+      background: linear-gradient(180deg, #334155, #1e293b);
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #22c55e, #15803d);
+      border-color: #4ade80;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #4ade80, #16a34a);
+      border-color: #86efac;
+    }
+
+    .btn-accent {
+      background: linear-gradient(180deg, #0284c7, #0369a1);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    .btn-accent:hover {
+      background: linear-gradient(180deg, #0ea5e9, #0284c7);
+    }
+
+    /* Toast notification */
+    #toast {
+      position: fixed;
+      bottom: 74px;
+      left: 50%;
+      transform: translateX(-50%) translateY(15px);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid #38bdf8;
+      color: #f8fafc;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+      z-index: 30;
+      text-align: center;
+      max-width: 90vw;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Overlays & Modals */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 40;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+
+    .overlay.open {
+      display: flex;
+    }
+
+    .modal {
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 16px;
+      max-width: 660px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 22px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      padding-bottom: 10px;
+    }
+
+    .modal-title {
+      font-size: 20px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .modal-subtitle {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 14px;
+      line-height: 1.45;
+    }
+
+    .option-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 9px;
+    }
+
+    .option-card {
+      background: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 11px;
+      padding: 12px 14px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.16s ease;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      color: #f8fafc;
+    }
+
+    .option-card:hover {
+      background: #273549;
+      border-color: #38bdf8;
+      transform: translateX(3px);
+    }
+
+    .option-card.selected {
+      border-color: #22c55e;
+      background: rgba(22, 163, 74, 0.16);
+    }
+
+    .option-name {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-bottom: 3px;
+    }
+
+    .option-meta {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    .tag {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .tag-good { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.35); }
+    .tag-warn { background: rgba(234, 179, 8, 0.2); color: #facc15; border: 1px solid rgba(250, 204, 21, 0.35); }
+    .tag-bad  { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(248, 113, 113, 0.35); }
+    .tag-info { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
+
+    /* Report styles */
+    .report-score {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1e293b;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .stars {
+      font-size: 28px;
+      letter-spacing: 3px;
+      color: #facc15;
+    }
+
+    .report-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .report-item {
+      background: rgba(30, 41, 59, 0.7);
+      border-left: 4px solid #38bdf8;
+      border-radius: 8px;
+      padding: 9px 12px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .report-item.good { border-left-color: #22c55e; }
+    .report-item.warn { border-left-color: #eab308; }
+    .report-item.bad  { border-left-color: #ef4444; }
+
+    /* Reference Table */
+    .ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+    }
+
+    .ref-table th, .ref-table td {
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 8px 10px;
+      text-align: left;
+    }
+
+    .ref-table th {
+      background: #1e293b;
+      color: #38bdf8;
+      font-weight: 700;
+    }
+
+    .ref-table tr:nth-child(even) {
+      background: rgba(30, 41, 59, 0.45);
+    }
+
+    /* Cooking Progress Overlay */
+    #cooking-banner {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid #38bdf8;
+      border-radius: 14px;
+      padding: 16px 26px;
+      z-index: 25;
+      display: none;
+      text-align: center;
+      min-width: 280px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    #cooking-banner.active {
+      display: block;
+    }
+
+    .cook-bar-bg {
+      width: 100%;
+      height: 10px;
+      background: #334155;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .cook-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #4ade80);
+    }
+
+    /* Start Screen */
+    #start-overlay .modal {
+      max-width: 580px;
+      text-align: center;
+    }
+
+    .mission-selector {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin: 14px 0 18px;
+    }
+
+    .mission-btn {
+      background: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .mission-btn:hover, .mission-btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    @media (max-width: 640px) {
+      .hud-top { flex-direction: column; }
+      .mission-panel, .vit-panel { width: 100%; max-width: 100%; }
+      .controls-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="panel mission-panel">
+        <div class="mission-header">
+          <span class="mission-badge" id="hud-mission-badge">Миссия 1 / 5</span>
+          <span style="font-size:11.5px;color:#94a3b8;" id="hud-lock-status">ПКМ — обзор | Клик — захват мыши</span>
+        </div>
+        <div class="mission-title" id="hud-mission-title">Отварить картофель</div>
+        <div class="mission-desc" id="hud-mission-desc">Сохраните не менее 90% витамина C при варке картофеля.</div>
+      </div>
+
+      <div class="panel vit-panel">
+        <div class="vit-row">
+          <span class="vit-label">Остаток витамина C</span>
+          <span class="vit-value" id="hud-vit-text">100% (— мг)</span>
+        </div>
+        <div class="vit-bar-bg">
+          <div class="vit-bar-fill" id="hud-vit-bar"></div>
+        </div>
+        <div class="status-chips">
+          <div class="chip"><strong>Продукт:</strong> <span id="chip-product">не выбран</span></div>
+          <div class="chip"><strong>Подготовка:</strong> <span id="chip-prep">не выбрана</span></div>
+          <div class="chip"><strong>Посуда:</strong> <span id="chip-cookware">не выбрана</span></div>
+          <div class="chip"><strong>Обработка:</strong> <span id="chip-thermal">не выполнена</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="panel controls-hint">
+        <span><span class="kbd">WASD</span> / <span class="kbd">↑↓←→</span> Движение</span>
+        <span><span class="kbd">Мышь</span> / <span class="kbd">ПКМ</span> Обзор</span>
+        <span><span class="kbd">E</span> / <span class="kbd">ЛКМ</span> Станция</span>
+        <span><span class="kbd">H</span> Справка</span>
+        <span><span class="kbd">R</span> Сброс</span>
+      </div>
+      <div class="hud-actions">
+        <button class="btn" id="btn-missions">Миссии</button>
+        <button class="btn" id="btn-help">Справка (H)</button>
+        <button class="btn" id="btn-reset">Сброс (R)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Crosshair & Prompt -->
+  <div id="crosshair"></div>
+  <div id="interact-prompt"><span class="key">E / ЛКМ</span><span id="prompt-text">Станция</span></div>
+  <div id="toast"></div>
+
+  <!-- Cooking Animation Banner -->
+  <div id="cooking-banner">
+    <div style="font-size:15px;font-weight:700;color:#f8fafc;" id="cooking-title">Термическая обработка...</div>
+    <div style="font-size:12px;color:#94a3b8;margin-top:4px;" id="cooking-sub">Идет процесс</div>
+    <div class="cook-bar-bg"><div class="cook-bar-fill" id="cooking-bar"></div></div>
+  </div>
+
+  <!-- Start / Mission Select Overlay -->
+  <div class="overlay open" id="start-overlay">
+    <div class="modal">
+      <div style="font-size:12px;font-weight:700;letter-spacing:0.08em;color:#38bdf8;text-transform:uppercase;margin-bottom:6px;">
+        3D-симулятор • Гигиена питания
+      </div>
+      <div class="modal-title" style="font-size:24px;margin-bottom:8px;">Лаборатория сохранения витамина C</div>
+      <p class="modal-subtitle">
+        Пройдите все этапы кулинарной обработки в 3D-лаборатории от первого лица: выберите продукт, подготовьте его, подберите посуду, проведите термическую обработку и сдайте блюдо на <b>Анализатор витамина C</b>.
+      </p>
+      <div style="font-size:12.5px;font-weight:700;color:#cbd5e1;text-align:left;margin-bottom:6px;">Выберите режим или миссию:</div>
+      <div class="mission-selector" id="mission-selector"></div>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+        <button class="btn btn-primary" id="btn-start-game" style="padding:11px 26px;font-size:15px;">Начать игру</button>
+        <button class="btn" id="btn-start-help" style="padding:11px 18px;font-size:14px;">Таблица фактов</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Station Interaction Modal -->
+  <div class="overlay" id="station-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title" id="station-modal-title">Станция</div>
+        <button class="btn" id="btn-close-station">Закрыть (ESC)</button>
+      </div>
+      <div class="modal-subtitle" id="station-modal-sub"></div>
+      <div class="option-grid" id="station-options"></div>
+    </div>
+  </div>
+
+  <!-- Analyzer Report Modal -->
+  <div class="overlay" id="report-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">Отчет анализатора витамина C</div>
+        <button class="btn" id="btn-close-report">Закрыть</button>
+      </div>
+      <div class="report-score">
+        <div>
+          <div style="font-size:13px;color:#94a3b8;" id="report-mission-status">Результат миссии</div>
+          <div style="font-size:22px;font-weight:800;color:#f8fafc;" id="report-vit-summary">93% (18.6 мг / 100 г)</div>
+        </div>
+        <div class="stars" id="report-stars">★★★</div>
+      </div>
+      <div class="report-list" id="report-list"></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+        <button class="btn" id="btn-retry-mission">Повторить</button>
+        <button class="btn btn-primary" id="btn-next-mission">Следующая миссия →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Reference Modal -->
+  <div class="overlay" id="help-overlay">
+    <div class="modal" style="max-width:740px;">
+      <div class="modal-header">
+        <div class="modal-title">Справочник: потери витамина C при обработке</div>
+        <button class="btn" id="btn-close-help">Закрыть</button>
+      </div>
+      <p class="modal-subtitle">
+        Данные по учебнику «Гигиена питания»: аскорбиновая кислота крайне неустойчива к нагреванию, кислороду, ионам тяжелых металлов (медь, железо) и длительному хранению.
+      </p>
+      <table class="ref-table">
+        <thead>
+          <tr>
+            <th>Фактор / способ обработки</th>
+            <th>Потери витамина C</th>
+            <th>Научное обоснование</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Варка очищенного картофеля: <b>в кипящую воду</b> под крышкой</td>
+            <td><b style="color:#4ade80;">7%</b></td>
+            <td>Быстрая инактивация окислительных ферментов, минимум кислорода.</td>
+          </tr>
+          <tr>
+            <td>Варка очищенного картофеля: <b>в холодную воду</b> с нагревом</td>
+            <td><b style="color:#facc15;">35%</b></td>
+            <td>Длительный нагрев в присутствии растворенного кислорода.</td>
+          </tr>
+          <tr>
+            <td><b>Варка на пару</b></td>
+            <td><b style="color:#4ade80;">≤ 15–20%</b></td>
+            <td>Сохраняется <b>80% и более</b> витамина C — лучший тепловой способ.</td>
+          </tr>
+          <tr>
+            <td><b>Интенсивное кипение без крышки</b> (2–3 мин)</td>
+            <td><b style="color:#f87171;">до 90–100%</b></td>
+            <td>Практически полное разрушение из-за доступа кислорода и высокой температуры.</td>
+          </tr>
+          <tr>
+            <td><b>Тушение, пюре, запеканки, котлеты</b></td>
+            <td><b style="color:#f87171;">70–90%</b></td>
+            <td>Длительная термообработка и активное окисление при измельчении.</td>
+          </tr>
+          <tr>
+            <td>Очищенный картофель в воде (24 ч) / кубиками (30 мин)</td>
+            <td><b style="color:#facc15;">20% / 40%</b></td>
+            <td>Вымывание водорастворимого витамина и окисление на поверхности среза.</td>
+          </tr>
+          <tr>
+            <td>Нарезанные <b>шпинат и щавель</b> (1 час хранения)</td>
+            <td><b style="color:#facc15;">34%</b></td>
+            <td>Разрушение клеточных структур и ферментативное окисление.</td>
+          </tr>
+          <tr>
+            <td><b>Хранение</b> овощей и фруктов (4–5 месяцев)</td>
+            <td><b style="color:#f87171;">60–80%</b></td>
+            <td>Естественное окисление даже при соблюдении регламента хранения.</td>
+          </tr>
+          <tr>
+            <td><b>Посуда</b>: нержавейка vs плохо луженая медь/железо</td>
+            <td><b style="color:#4ade80;">~0%</b> vs <b style="color:#f87171;">высокие</b></td>
+            <td>Ионы меди и железа катализируют окисление аскорбиновой кислоты.</td>
+          </tr>
+          <tr>
+            <td><b>Кислая среда (низкий pH)</b> / <b>Аскорбатоксидаза</b></td>
+            <td>Стабилизация / Разрушение</td>
+            <td>Низкий pH (цитрусовые) защищает витамин C; фермент аскорбатоксидаза (огурцы, кабачки) окисляет его до дикетогулановой кислоты.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div style="text-align:right;">
+        <button class="btn btn-accent" id="btn-close-help-bottom">Понятно</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // =========================================================================
+    // 1. SCIENTIFIC DATA & MISSIONS
+    // =========================================================================
+    const PRODUCTS = [
+      { id: 'potato', name: 'Картофель свежий', mg: 20, color: 0xd4a359, shape: 'potato', frozen: false, rawAllowed: false, desc: 'Исходно 100% (20 мг / 100 г). Требует тепловой обработки.' },
+      { id: 'spinach', name: 'Шпинат и щавель', mg: 55, color: 0x2e8b57, shape: 'greens', frozen: false, rawAllowed: true, desc: 'Исходно 100% (55 мг / 100 г). Быстро теряют витамин C после нарезки.' },
+      { id: 'pepper', name: 'Перец сладкий', mg: 200, color: 0xdc2626, shape: 'pepper', frozen: false, rawAllowed: true, desc: 'Исходно 100% (200 мг / 100 г). Рекордсмен по содержанию витамина C.' },
+      { id: 'frozen', name: 'Замороженные овощи (-18 °C)', mg: 45, color: 0x60a5fa, shape: 'frozen', frozen: true, rawAllowed: false, desc: 'Исходно 100% (45 мг / 100 г). Быстрая заморозка сохраняет витамин C.' },
+      { id: 'cabbage', name: 'Капуста белокочанная', mg: 45, color: 0x86efac, shape: 'cabbage', frozen: false, rawAllowed: true, desc: 'Исходно 100% (45 мг / 100 г). Хорошо сохраняет витамин C при щадящей варке.' }
+    ];
+
+    const PREP_OPTIONS = [
+      {
+        id: 'immediate',
+        name: 'Обработать сразу, не замачивать и не хранить',
+        loss: 0,
+        acidProtection: 0,
+        tag: '0% потерь',
+        tagClass: 'tag-good',
+        fact: 'Сокращение времени между очисткой и готовкой предотвращает окисление и вымывание аскорбиновой кислоты.'
+      },
+      {
+        id: 'water24',
+        name: 'Очистить и хранить в воде 24 часа',
+        loss: 20,
+        acidProtection: 0,
+        tag: '-20% вит. C',
+        tagClass: 'tag-warn',
+        fact: 'Очищенный картофель при хранении в воде теряет 20% витамина C за сутки из-за вымывания водорастворимого витамина.'
+      },
+      {
+        id: 'cubes30',
+        name: 'Нарезать кубиками и оставить на 30 минут',
+        loss: 40,
+        acidProtection: 0,
+        tag: '-40% вит. C',
+        tagClass: 'tag-bad',
+        fact: 'Измельченный кубиками картофель теряет 40% витамина C всего за 30 минут из-за большой площади контакта с кислородом.'
+      },
+      {
+        id: 'greens1h',
+        name: 'Нарезать зелень и оставить на 1 час',
+        loss: 34,
+        acidProtection: 0,
+        tag: '-34% вит. C',
+        tagClass: 'tag-bad',
+        fact: 'Нарезанные шпинат и щавель за 1 час хранения теряют 34% аскорбиновой кислоты.'
+      },
+      {
+        id: 'thaw',
+        name: 'Разморозить на столе перед варкой',
+        loss: 35,
+        acidProtection: 0,
+        tag: '-35% потерь',
+        tagClass: 'tag-bad',
+        fact: 'Оттаивание замороженных овощей разрушает структуру тканей и ведет к большой потере сока с витамином C. Их нужно сразу опускать в кипящую воду.'
+      },
+      {
+        id: 'acid',
+        name: 'Добавить кислую среду (лимонный сок / низкий pH)',
+        loss: 0,
+        acidProtection: 10,
+        tag: '+10% защиты при нагреве',
+        tagClass: 'tag-info',
+        fact: 'Устойчивость аскорбиновой кислоты повышается в кислой среде (низкий pH), что снижает тепловые потери при нагревании.'
+      }
+    ];
+
+    const COOKWARE_OPTIONS = [
+      {
+        id: 'steel',
+        name: 'Нержавеющая сталь',
+        loss: 0,
+        tag: '0% доп. потерь',
+        tagClass: 'tag-good',
+        fact: 'Нержавеющая сталь инертна и практически не разрушает витамин C.'
+      },
+      {
+        id: 'copper',
+        name: 'Плохо луженая медная / железная посуда',
+        loss: 35,
+        tag: '-35% потерь',
+        tagClass: 'tag-bad',
+        fact: 'Контакт с плохо луженой медной или железной посудой вызывает каталитическое окисление и резкую потерю витамина C.'
+      }
+    ];
+
+    const THERMAL_OPTIONS = [
+      {
+        id: 'raw',
+        name: 'Подать сырым (без нагрева)',
+        loss: 0,
+        isThermal: false,
+        tag: '0% тепловых потерь',
+        tagClass: 'tag-good',
+        fact: 'Употребление свежих вымытых овощей и зелени в сыром виде практически исключает кулинарные потери витамина C.'
+      },
+      {
+        id: 'steam',
+        name: 'Варка на пару',
+        loss: 15,
+        isThermal: true,
+        tag: '-15% (сохр. ≥80%)',
+        tagClass: 'tag-good',
+        fact: 'Варка на пару — наилучший способ тепловой обработки овощей: сохраняется 80% и более витамина C.'
+      },
+      {
+        id: 'boil_hot',
+        name: 'Закладка в кипящую воду под закрытой крышкой, слабый нагрев',
+        loss: 7,
+        isThermal: true,
+        tag: '-7% потерь',
+        tagClass: 'tag-good',
+        fact: 'Погружение очищенного картофеля и замороженных овощей в кипящую воду под крышкой минимизирует доступ кислорода: потери всего 7%.'
+      },
+      {
+        id: 'boil_cold',
+        name: 'Закладка в холодную воду с последующим кипячением',
+        loss: 35,
+        isThermal: true,
+        tag: '-35% потерь',
+        tagClass: 'tag-warn',
+        fact: 'При погружении в холодную воду с последующим кипячением потери витамина C достигают 35%.'
+      },
+      {
+        id: 'boil_open',
+        name: 'Интенсивное кипение с открытой крышкой (3 минуты)',
+        loss: 92,
+        isThermal: true,
+        tag: '-92% (разрушение)',
+        tagClass: 'tag-bad',
+        fact: 'Витамин C разрушается практически полностью за 2–3 минуты интенсивного кипения с доступом кислорода при открытой крышке.'
+      },
+      {
+        id: 'stew',
+        name: 'Тушение / приготовление пюре или запеканки',
+        loss: 80,
+        isThermal: true,
+        tag: '-80% потерь',
+        tagClass: 'tag-bad',
+        fact: 'Тушение, приготовление пюре, запеканок и овощных котлет вызывают наибольшие потери витамина C — 70–90%.'
+      }
+    ];
+
+    const MISSIONS = [
+      {
+        id: 0,
+        short: 'Миссия 1: Картофель',
+        badge: 'Миссия 1 / 5',
+        title: 'Отварить картофель',
+        desc: 'Выберите картофель и отварите его так, чтобы сохранить не менее 90% витамина C.',
+        reqProduct: 'potato',
+        reqThermal: true,
+        targetPct: 90
+      },
+      {
+        id: 1,
+        short: 'Миссия 2: Заморозка',
+        badge: 'Миссия 2 / 5',
+        title: 'Замороженные овощи (-18 °C)',
+        desc: 'Приготовьте замороженные овощи с тепловой обработкой, сохранив не менее 85% витамина C.',
+        reqProduct: 'frozen',
+        reqThermal: true,
+        targetPct: 85
+      },
+      {
+        id: 2,
+        short: 'Миссия 3: Зелень',
+        badge: 'Миссия 3 / 5',
+        title: 'Шпинат и щавель',
+        desc: 'Подготовьте зелень без тепловых и временных потерь — сохраните не менее 95% витамина C.',
+        reqProduct: 'spinach',
+        reqThermal: false,
+        targetPct: 95
+      },
+      {
+        id: 3,
+        short: 'Миссия 4: Перец',
+        badge: 'Миссия 4 / 5',
+        title: 'Сладкий перец — защита от окисления',
+        desc: 'Приготовьте термически обработанный сладкий перец, сохранив не менее 85% витамина C (используйте кислую среду и щадящий нагрев).',
+        reqProduct: 'pepper',
+        reqThermal: true,
+        targetPct: 85
+      },
+      {
+        id: 4,
+        short: 'Миссия 5: Капуста',
+        badge: 'Миссия 5 / 5',
+        title: 'Контрольный тест — Капуста',
+        desc: 'Сохраните не менее 80% витамина C при тепловой обработке капусты, избежав главных врагов аскорбиновой кислоты.',
+        reqProduct: 'cabbage',
+        reqThermal: true,
+        targetPct: 80
+      },
+      {
+        id: 5,
+        short: 'Свободный режим',
+        badge: 'Свободный режим',
+        title: 'Свободный эксперимент',
+        desc: 'Тестируйте любые комбинации продуктов, посуды и обработки, чтобы изучить влияние на витамин C.',
+        reqProduct: null,
+        reqThermal: null,
+        targetPct: 0
+      }
+    ];
+
+    // =========================================================================
+    // 2. GAME STATE
+    // =========================================================================
+    const state = {
+      missionIdx: 0,
+      product: null,
+      prep: null,
+      cookware: null,
+      thermal: null,
+      isCooking: false,
+      modalOpen: true,
+      pointerLocked: false,
+      rightMouseDown: false
+    };
+
+    function calculateVitaminC() {
+      if (!state.product) return { pct: 100, mg: 0, prepLoss: 0, cookwareLoss: 0, thermalLoss: 0 };
+      const prepLoss = state.prep ? state.prep.loss : 0;
+      const acidProt = state.prep ? state.prep.acidProtection : 0;
+      const cookwareLoss = state.cookware ? state.cookware.loss : 0;
+      let thermalLoss = 0;
+      if (state.thermal) {
+        thermalLoss = state.thermal.isThermal
+          ? Math.max(0, state.thermal.loss - acidProt)
+          : state.thermal.loss;
+      }
+      const pct = Math.max(0, Math.min(100, 100 - prepLoss - cookwareLoss - thermalLoss));
+      const mg = +(state.product.mg * (pct / 100)).toFixed(1);
+      return { pct, mg, prepLoss, cookwareLoss, thermalLoss, acidProt };
+    }
+
+    // =========================================================================
+    // 3. PROCEDURAL WEB AUDIO
+    // =========================================================================
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playTone(freq, duration = 0.12, type = 'sine', vol = 0.12, slideTo = null) {
+      if (!audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+        }
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playSound(kind) {
+      initAudio();
+      if (!audioCtx) return;
+      if (kind === 'select') {
+        playTone(520, 0.08, 'triangle', 0.1, 680);
+      } else if (kind === 'cook') {
+        playTone(220, 0.25, 'sine', 0.08, 320);
+        setTimeout(() => playTone(320, 0.25, 'sine', 0.08, 440), 220);
+      } else if (kind === 'good') {
+        playTone(523, 0.12, 'triangle', 0.12);
+        setTimeout(() => playTone(659, 0.12, 'triangle', 0.12), 110);
+        setTimeout(() => playTone(784, 0.22, 'triangle', 0.14), 220);
+      } else if (kind === 'bad') {
+        playTone(260, 0.18, 'sawtooth', 0.09, 170);
+        setTimeout(() => playTone(165, 0.28, 'sawtooth', 0.09, 110), 170);
+      }
+    }
+
+    // =========================================================================
+    // 4. THREE.JS SCENE & PROCEDURAL TEXTURES
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdbeafe);
+    scene.fog = new THREE.Fog(0xdbeafe, 10, 26);
+
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 50);
+    camera.position.set(0, 1.65, 3.8);
+    scene.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.75);
+    dirLight.position.set(3, 7, 4);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    scene.add(dirLight);
+
+    const pointLight1 = new THREE.PointLight(0xe0f2fe, 0.55, 14);
+    pointLight1.position.set(-3, 3.6, -1);
+    scene.add(pointLight1);
+
+    const pointLight2 = new THREE.PointLight(0xfef3c7, 0.5, 14);
+    pointLight2.position.set(3, 3.6, 1);
+    scene.add(pointLight2);
+
+    // Procedural Tile Floor Texture
+    function createTileTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(4, 4, 120, 120);
+      ctx.fillRect(132, 132, 120, 120);
+      ctx.fillStyle = '#edf2f7';
+      ctx.fillRect(132, 4, 120, 120);
+      ctx.fillRect(4, 132, 120, 120);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(8, 8);
+      return tex;
+    }
+
+    // Procedural Wall Texture
+    function createWallTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 170, 256, 86);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, 166, 256, 5);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.repeat.set(4, 1);
+      return tex;
+    }
+
+    // Procedural Sign Texture
+    function createSignTexture(title, subtitle, accentColor = '#0284c7') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 140;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 512, 140);
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 504, 132);
+      ctx.fillStyle = accentColor;
+      ctx.fillRect(0, 0, 512, 20);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 34px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 256, 72);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '22px Segoe UI, sans-serif';
+      ctx.fillText(subtitle, 256, 112);
+
+      return new THREE.CanvasTexture(c);
+    }
+
+    // Room Geometry (12m x 10m, height 4.2m)
+    const ROOM_W = 12, ROOM_D = 10, ROOM_H = 4.2;
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(ROOM_W, ROOM_D),
+      new THREE.MeshStandardMaterial({ map: createTileTexture(), roughness: 0.55 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const ceiling = new THREE.Mesh(
+      new THREE.PlaneGeometry(ROOM_W, ROOM_D),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 })
+    );
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = ROOM_H;
+    scene.add(ceiling);
+
+    const wallMat = new THREE.MeshStandardMaterial({ map: createWallTexture(), roughness: 0.8 });
+    const walls = [
+      { pos: [0, ROOM_H / 2, -ROOM_D / 2], rot: [0, 0, 0], w: ROOM_W },
+      { pos: [0, ROOM_H / 2, ROOM_D / 2], rot: [0, Math.PI, 0], w: ROOM_W },
+      { pos: [-ROOM_W / 2, ROOM_H / 2, 0], rot: [0, Math.PI / 2, 0], w: ROOM_D },
+      { pos: [ROOM_W / 2, ROOM_H / 2, 0], rot: [0, -Math.PI / 2, 0], w: ROOM_D }
+    ];
+    walls.forEach(w => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w.w, ROOM_H), wallMat);
+      m.position.set(...w.pos);
+      m.rotation.set(...w.rot);
+      m.receiveShadow = true;
+      scene.add(m);
+    });
+
+    // Ceiling Light Panels
+    [-2.5, 2.5].forEach(lx => {
+      [-2, 2].forEach(lz => {
+        const panel = new THREE.Mesh(
+          new THREE.BoxGeometry(1.6, 0.08, 0.6),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        panel.position.set(lx, ROOM_H - 0.05, lz);
+        scene.add(panel);
+      });
+    });
+
+    // =========================================================================
+    // 5. STATIONS & COLLIDERS
+    // =========================================================================
+    const interactiveObjects = []; // meshes with userData.stationId
+    const colliders = []; // { minX, maxX, minZ, maxZ }
+
+    function addStationBase(id, name, subtitle, x, z, rotY, accentColor, w = 2.2, d = 1.0) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = rotY;
+      scene.add(group);
+
+      // Table body
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, 0.88, d), bodyMat);
+      body.position.y = 0.44;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      body.userData = { stationId: id, stationName: name };
+      group.add(body);
+      interactiveObjects.push(body);
+
+      // Countertop
+      const topMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.15 });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.07, d + 0.08), topMat);
+      top.position.y = 0.915;
+      top.castShadow = true;
+      top.receiveShadow = true;
+      top.userData = { stationId: id, stationName: name };
+      group.add(top);
+      interactiveObjects.push(top);
+
+      // Accent strip
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(w + 0.02, 0.08, 0.04),
+        new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.25 })
+      );
+      strip.position.set(0, 0.8, d / 2 + 0.01);
+      group.add(strip);
+
+      // Overhead 3D Sign
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 0.56, 0.06),
+        new THREE.MeshBasicMaterial({ map: createSignTexture(name, subtitle, accentColor) })
+      );
+      sign.position.set(0, 2.35, -0.1);
+      sign.userData = { stationId: id, stationName: name };
+      group.add(sign);
+      interactiveObjects.push(sign);
+
+      // Collider in world space
+      const halfW = (Math.abs(Math.cos(rotY)) * w + Math.abs(Math.sin(rotY)) * d) / 2 + 0.28;
+      const halfD = (Math.abs(Math.sin(rotY)) * w + Math.abs(Math.cos(rotY)) * d) / 2 + 0.28;
+      colliders.push({ minX: x - halfW, maxX: x + halfW, minZ: z - halfD, maxZ: z + halfD });
+
+      return group;
+    }
+
+    // Helper to register all child meshes of a prop as interactive
+    function tagInteractive(obj, stationId, stationName) {
+      obj.traverse(child => {
+        if (child.isMesh) {
+          child.userData = { stationId, stationName };
+          interactiveObjects.push(child);
+        }
+      });
+    }
+
+    // --- STATION 1: СКЛАД ПРОДУКТОВ (Left Back) ---
+    const st1 = addStationBase('storage', '1. Склад продуктов', 'Выбор сырья', -4.2, -3.5, Math.PI / 6, '#22c55e');
+    // 3D Product props on shelf
+    const potatoProp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 12), new THREE.MeshStandardMaterial({ color: 0xc29350, roughness: 0.8 }));
+    potatoProp.scale.set(1.3, 0.85, 0.9);
+    potatoProp.position.set(-0.75, 1.07, 0);
+    st1.add(potatoProp);
+
+    const greensProp = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.24, 8), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.7 }));
+    greensProp.position.set(-0.35, 1.07, 0);
+    st1.add(greensProp);
+
+    const pepperProp = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 }));
+    pepperProp.position.set(0.05, 1.06, 0);
+    st1.add(pepperProp);
+
+    const frozenProp = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.2), new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.2, metalness: 0.1 }));
+    frozenProp.position.set(0.45, 1.03, 0);
+    st1.add(frozenProp);
+
+    const cabbageProp = new THREE.Mesh(new THREE.DodecahedronGeometry(0.15), new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.6 }));
+    cabbageProp.position.set(0.82, 1.09, 0);
+    st1.add(cabbageProp);
+    tagInteractive(st1, 'storage', '1. Склад продуктов');
+
+    // --- STATION 2: СТОЛ ПОДГОТОВКИ (Center Back) ---
+    const st2 = addStationBase('prep', '2. Стол подготовки', 'Нарезка, вода, pH', 0, -4.1, 0, '#0ea5e9');
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.04, 0.42), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 }));
+    board.position.set(-0.25, 0.97, 0.05);
+    st2.add(board);
+
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.15, 0.14, 16), new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 }));
+    bowl.position.set(0.45, 1.02, 0.05);
+    st2.add(bowl);
+
+    const lemon = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }));
+    lemon.scale.set(1.3, 0.9, 0.9);
+    lemon.position.set(0.8, 1.02, 0.1);
+    st2.add(lemon);
+    tagInteractive(st2, 'prep', '2. Стол подготовки');
+
+    // --- STATION 3: СТЕЛЛАЖ ПОСУДЫ (Right Back) ---
+    const st3 = addStationBase('cookware', '3. Стеллаж посуды', 'Сталь или медь', 4.2, -3.5, -Math.PI / 6, '#f59e0b');
+    const steelPot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.28, 20), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 }));
+    steelPot.position.set(-0.45, 1.09, 0);
+    st3.add(steelPot);
+
+    const copperPot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.28, 20), new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.8, roughness: 0.35 }));
+    copperPot.position.set(0.45, 1.09, 0);
+    st3.add(copperPot);
+    tagInteractive(st3, 'cookware', '3. Стеллаж посуды');
+
+    // --- STATION 4: ТЕПЛОВАЯ ЗОНА (Right Side) ---
+    const st4 = addStationBase('thermal', '4. Тепловая зона', 'Плита и пароварка', 4.7, 0.6, -Math.PI / 2, '#ef4444', 2.6, 1.1);
+    // Stove burner
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.03, 20), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    burner.position.set(-0.55, 0.96, 0);
+    st4.add(burner);
+
+    const activePot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.24, 0.3, 20), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.25 }));
+    activePot.position.set(-0.55, 1.12, 0);
+    st4.add(activePot);
+
+    // Animated Lid
+    const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.03, 20), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.2 }));
+    potLid.position.set(-0.55, 1.29, 0);
+    st4.add(potLid);
+
+    // Steamer
+    const steamerBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.16, 18), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+    steamerBase.position.set(0.55, 1.03, 0);
+    st4.add(steamerBase);
+
+    const steamerTier = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.26, 18), new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.65 }));
+    steamerTier.position.set(0.55, 1.24, 0);
+    st4.add(steamerTier);
+    tagInteractive(st4, 'thermal', '4. Тепловая зона');
+
+    // --- STATION 5: АНАЛИЗАТОР ВИТАМИНА C (Left Side) ---
+    const st5 = addStationBase('analyzer', '5. Анализатор вит. C', 'Сдача и отчет', -4.7, 0.6, Math.PI / 2, '#8b5cf6', 2.2, 1.1);
+    const padGlow = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.4, 0.44, 0.06, 24),
+      new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7c3aed, emissiveIntensity: 0.7 })
+    );
+    padGlow.position.set(0, 0.98, 0.05);
+    st5.add(padGlow);
+
+    const scannerArch = new THREE.Mesh(
+      new THREE.TorusGeometry(0.45, 0.04, 12, 24, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.4 })
+    );
+    scannerArch.position.set(0, 1.0, 0.05);
+    st5.add(scannerArch);
+    tagInteractive(st5, 'analyzer', '5. Анализатор вит. C');
+
+    // =========================================================================
+    // 6. FIRST-PERSON ITEM IN HAND
+    // =========================================================================
+    const handGroup = new THREE.Group();
+    handGroup.position.set(0.42, -0.34, -0.68);
+    camera.add(handGroup);
+
+    let handMesh = null;
+    function updateHandItem() {
+      if (handMesh) {
+        handGroup.remove(handMesh);
+        handMesh = null;
+      }
+      if (!state.product) return;
+
+      const itemGroup = new THREE.Group();
+      const baseColor = new THREE.Color(state.product.color);
+      // Darken / desaturate if vitamin C is heavily destroyed
+      const { pct } = calculateVitaminC();
+      if (state.thermal && pct < 40) {
+        baseColor.lerp(new THREE.Color(0x57534e), 0.65);
+      }
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: baseColor,
+        roughness: state.prep && state.prep.id === 'acid' ? 0.2 : 0.65
+      });
+
+      if (state.prep && (state.prep.id === 'cubes30' || state.prep.id === 'greens1h')) {
+        // Chopped pieces on a small plate
+        const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.02, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        itemGroup.add(plate);
+        for (let i = 0; i < 6; i++) {
+          const piece = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.05), mat);
+          const a = (i / 6) * Math.PI * 2;
+          piece.position.set(Math.cos(a) * 0.055, 0.03, Math.sin(a) * 0.055);
+          itemGroup.add(piece);
+        }
+      } else {
+        let geom;
+        if (state.product.shape === 'potato') geom = new THREE.SphereGeometry(0.1, 14, 12);
+        else if (state.product.shape === 'greens') geom = new THREE.ConeGeometry(0.11, 0.18, 8);
+        else if (state.product.shape === 'pepper') geom = new THREE.CylinderGeometry(0.08, 0.06, 0.16, 12);
+        else if (state.product.shape === 'frozen') geom = new THREE.BoxGeometry(0.16, 0.11, 0.13);
+        else geom = new THREE.DodecahedronGeometry(0.11);
+
+        const main = new THREE.Mesh(geom, mat);
+        if (state.product.shape === 'potato') main.scale.set(1.3, 0.85, 0.9);
+        itemGroup.add(main);
+      }
+
+      // Visual indicator if acidic glaze applied
+      if (state.prep && state.prep.id === 'acid') {
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.12, 0.012, 8, 20),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+        );
+        ring.rotation.x = Math.PI / 2;
+        itemGroup.add(ring);
+      }
+
+      handMesh = itemGroup;
+      handGroup.add(handMesh);
+    }
+
+    // =========================================================================
+    // 7. 3D PARTICLE SYSTEM (STEAM, SPARKLES, OXIDATION SMOKE)
+    // =========================================================================
+    const particles = [];
+    const particleGeo = new THREE.SphereGeometry(0.045, 6, 6);
+
+    function spawnParticles(worldPos, colorHex, count = 18, speedY = 0.9) {
+      const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 });
+      for (let i = 0; i < count; i++) {
+        const p = new THREE.Mesh(particleGeo, mat.clone());
+        p.position.set(
+          worldPos.x + (Math.random() - 0.5) * 0.5,
+          worldPos.y + Math.random() * 0.2,
+          worldPos.z + (Math.random() - 0.5) * 0.5
+        );
+        scene.add(p);
+        particles.push({
+          mesh: p,
+          vx: (Math.random() - 0.5) * 0.35,
+          vy: speedY * (0.6 + Math.random() * 0.8),
+          vz: (Math.random() - 0.5) * 0.35,
+          life: 1.0,
+          decay: 0.55 + Math.random() * 0.4
+        });
+      }
+    }
+
+    // Ambient gentle steam over steamer
+    let steamTimer = 0;
+
+    // =========================================================================
+    // 8. FIRST-PERSON CONTROLS & RAYCASTING
+    // =========================================================================
+    let yaw = 0, pitch = 0;
+    const keys = {};
+
+    document.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (e.code === 'KeyE' && !state.modalOpen && !state.isCooking) {
+        interactWithHovered();
+      } else if (e.code === 'KeyH' && !state.isCooking) {
+        toggleOverlay('help-overlay');
+      } else if (e.code === 'KeyR' && !state.modalOpen && !state.isCooking) {
+        resetDish(true);
+      } else if (e.code === 'Escape') {
+        if (state.modalOpen && !document.getElementById('start-overlay').classList.contains('open')) {
+          closeAllModals();
+        }
+      }
+    });
+
+    document.addEventListener('keyup', e => {
+      keys[e.code] = false;
+    });
+
+    // Pointer Lock & Fallback RMB Drag
+    function requestLock() {
+      if (renderer.domElement.requestPointerLock) {
+        try {
+          renderer.domElement.requestPointerLock();
+        } catch (e) {}
+      }
+    }
+
+    document.addEventListener('pointerlockchange', () => {
+      state.pointerLocked = (document.pointerLockElement === renderer.domElement);
+      document.getElementById('hud-lock-status').textContent = state.pointerLocked
+        ? 'Режим обзора активен (ESC — курсор)'
+        : 'ПКМ — обзор | Клик — захват мыши';
+    });
+
+    renderer.domElement.addEventListener('mousedown', e => {
+      initAudio();
+      if (state.modalOpen || state.isCooking) return;
+      if (e.button === 2) {
+        state.rightMouseDown = true;
+      } else if (e.button === 0) {
+        if (hoveredStation) {
+          interactWithHovered();
+        } else if (!state.pointerLocked) {
+          requestLock();
+        }
+      }
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (e.button === 2) state.rightMouseDown = false;
+    });
+
+    window.addEventListener('contextmenu', e => e.preventDefault());
+
+    window.addEventListener('mousemove', e => {
+      if (state.modalOpen || state.isCooking) return;
+      if (state.pointerLocked || state.rightMouseDown) {
+        yaw -= e.movementX * 0.0024;
+        pitch -= e.movementY * 0.0024;
+        pitch = Math.max(-Math.PI / 2.4, Math.min(Math.PI / 2.4, pitch));
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      }
+    });
+
+    // Raycaster for station targeting
+    const raycaster = new THREE.Raycaster();
+    let hoveredStation = null;
+
+    function updateRaycast() {
+      if (state.modalOpen || state.isCooking) {
+        hoveredStation = null;
+        document.getElementById('crosshair').classList.remove('active');
+        document.getElementById('interact-prompt').classList.remove('visible');
+        return;
+      }
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, false);
+      if (hits.length > 0 && hits[0].distance < 4.5) {
+        const { stationId, stationName } = hits[0].object.userData;
+        hoveredStation = { id: stationId, name: stationName };
+        document.getElementById('crosshair').classList.add('active');
+        document.getElementById('prompt-text').textContent = stationName;
+        document.getElementById('interact-prompt').classList.add('visible');
+      } else {
+        hoveredStation = null;
+        document.getElementById('crosshair').classList.remove('active');
+        document.getElementById('interact-prompt').classList.remove('visible');
+      }
+    }
+
+    // =========================================================================
+    // 9. UI & STATION INTERACTION LOGIC
+    // =========================================================================
+    let toastTimeout = null;
+    function showToast(msg, duration = 2600) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => el.classList.remove('show'), duration);
+    }
+
+    function updateHUD() {
+      const m = MISSIONS[state.missionIdx];
+      document.getElementById('hud-mission-badge').textContent = m.badge;
+      document.getElementById('hud-mission-title').textContent = m.title;
+      document.getElementById('hud-mission-desc').textContent = m.desc;
+
+      const { pct, mg } = calculateVitaminC();
+      const vitText = document.getElementById('hud-vit-text');
+      const vitBar = document.getElementById('hud-vit-bar');
+
+      vitText.textContent = state.product ? `${pct}% (${mg} мг)` : '— % (выберите продукт)';
+      vitBar.style.width = `${state.product ? pct : 0}%`;
+
+      if (pct >= 80) {
+        vitText.style.color = '#4ade80';
+        vitBar.style.background = 'linear-gradient(90deg, #16a34a, #4ade80)';
+      } else if (pct >= 45) {
+        vitText.style.color = '#facc15';
+        vitBar.style.background = 'linear-gradient(90deg, #ca8a04, #facc15)';
+      } else {
+        vitText.style.color = '#f87171';
+        vitBar.style.background = 'linear-gradient(90deg, #b91c1c, #f87171)';
+      }
+
+      document.getElementById('chip-product').textContent = state.product ? state.product.name : 'не выбран';
+      document.getElementById('chip-prep').textContent = state.prep ? state.prep.name.slice(0, 22) + '…' : 'не выбрана';
+      document.getElementById('chip-cookware').textContent = state.cookware ? state.cookware.name.slice(0, 18) : 'не выбрана';
+      document.getElementById('chip-thermal').textContent = state.thermal ? state.thermal.name.slice(0, 20) + '…' : 'не выполнена';
+    }
+
+    function openOverlay(id) {
+      closeAllModals(false);
+      document.getElementById(id).classList.add('open');
+      state.modalOpen = true;
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+
+    function closeAllModals(relock = false) {
+      document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open'));
+      state.modalOpen = false;
+      if (relock) requestLock();
+    }
+
+    function toggleOverlay(id) {
+      const el = document.getElementById(id);
+      if (el.classList.contains('open')) closeAllModals(false);
+      else openOverlay(id);
+    }
+
+    function resetDish(notify = false) {
+      state.product = null;
+      state.prep = null;
+      state.cookware = null;
+      state.thermal = null;
+      updateHandItem();
+      updateHUD();
+      if (notify) {
+        playSound('select');
+        showToast('Текущее блюдо сброшено. Подойдите к Складу продуктов.');
+      }
+    }
+
+    function interactWithHovered() {
+      if (!hoveredStation) return;
+      playSound('select');
+      const id = hoveredStation.id;
+      if (id === 'storage') openStorageMenu();
+      else if (id === 'prep') openPrepMenu();
+      else if (id === 'cookware') openCookwareMenu();
+      else if (id === 'thermal') openThermalMenu();
+      else if (id === 'analyzer') openAnalyzerReport();
+    }
+
+    function openStorageMenu() {
+      document.getElementById('station-modal-title').textContent = '1. Склад продуктов';
+      document.getElementById('station-modal-sub').textContent = 'Выберите продукт для приготовления. Исходное содержание витамина C — 100%.';
+      const grid = document.getElementById('station-options');
+      grid.innerHTML = '';
+      PRODUCTS.forEach(p => {
+        const card = document.createElement('button');
+        card.className = 'option-card' + (state.product && state.product.id === p.id ? ' selected' : '');
+        card.innerHTML = `
+          <div>
+            <div class="option-name">${p.name}</div>
+            <div class="option-meta">${p.desc}</div>
+          </div>
+          <span class="tag tag-good">${p.mg} мг / 100 г</span>
+        `;
+        card.onclick = () => {
+          state.product = p;
+          state.prep = null;
+          state.cookware = null;
+          state.thermal = null;
+          playSound('select');
+          updateHandItem();
+          updateHUD();
+          closeAllModals(false);
+          showToast(`Выбран продукт: ${p.name}`);
+        };
+        grid.appendChild(card);
+      });
+      openOverlay('station-overlay');
+    }
+
+    function openPrepMenu() {
+      if (!state.product) {
+        showToast('Сначала выберите продукт на станции 1 «Склад продуктов»!');
+        return;
+      }
+      document.getElementById('station-modal-title').textContent = '2. Стол подготовки';
+      document.getElementById('station-modal-sub').textContent = `Продукт: ${state.product.name}. Выберите способ предварительной обработки.`;
+      const grid = document.getElementById('station-options');
+      grid.innerHTML = '';
+      PREP_OPTIONS.forEach(opt => {
+        const card = document.createElement('button');
+        card.className = 'option-card' + (state.prep && state.prep.id === opt.id ? ' selected' : '');
+        card.innerHTML = `
+          <div>
+            <div class="option-name">${opt.name}</div>
+            <div class="option-meta">${opt.fact}</div>
+          </div>
+          <span class="tag ${opt.tagClass}">${opt.tag}</span>
+        `;
+        card.onclick = () => {
+          state.prep = opt;
+          playSound(opt.loss > 0 ? 'bad' : 'select');
+          updateHandItem();
+          updateHUD();
+          closeAllModals(false);
+          showToast(`Подготовка: ${opt.name}`);
+        };
+        grid.appendChild(card);
+      });
+      openOverlay('station-overlay');
+    }
+
+    function openCookwareMenu() {
+      if (!state.product) {
+        showToast('Сначала выберите продукт на станции 1 «Склад продуктов»!');
+        return;
+      }
+      document.getElementById('station-modal-title').textContent = '3. Стеллаж посуды';
+      document.getElementById('station-modal-sub').textContent = 'Материал посуды напрямую влияет на скорость каталитического окисления витамина C.';
+      const grid = document.getElementById('station-options');
+      grid.innerHTML = '';
+      COOKWARE_OPTIONS.forEach(opt => {
+        const card = document.createElement('button');
+        card.className = 'option-card' + (state.cookware && state.cookware.id === opt.id ? ' selected' : '');
+        card.innerHTML = `
+          <div>
+            <div class="option-name">${opt.name}</div>
+            <div class="option-meta">${opt.fact}</div>
+          </div>
+          <span class="tag ${opt.tagClass}">${opt.tag}</span>
+        `;
+        card.onclick = () => {
+          state.cookware = opt;
+          playSound(opt.loss > 0 ? 'bad' : 'select');
+          updateHUD();
+          closeAllModals(false);
+          showToast(`Посуда: ${opt.name}`);
+        };
+        grid.appendChild(card);
+      });
+      openOverlay('station-overlay');
+    }
+
+    function openThermalMenu() {
+      if (!state.product) {
+        showToast('Сначала выберите продукт на станции 1 «Склад продуктов»!');
+        return;
+      }
+      document.getElementById('station-modal-title').textContent = '4. Тепловая зона (Плита и Пароварка)';
+      document.getElementById('station-modal-sub').textContent = 'Выберите способ обработки. При термической обработке запустится 3D-процесс (2 сек).';
+      const grid = document.getElementById('station-options');
+      grid.innerHTML = '';
+      THERMAL_OPTIONS.forEach(opt => {
+        const card = document.createElement('button');
+        card.className = 'option-card' + (state.thermal && state.thermal.id === opt.id ? ' selected' : '');
+        card.innerHTML = `
+          <div>
+            <div class="option-name">${opt.name}</div>
+            <div class="option-meta">${opt.fact}</div>
+          </div>
+          <span class="tag ${opt.tagClass}">${opt.tag}</span>
+        `;
+        card.onclick = () => {
+          closeAllModals(false);
+          runCookingAnimation(opt);
+        };
+        grid.appendChild(card);
+      });
+      openOverlay('station-overlay');
+    }
+
+    function runCookingAnimation(thermalOpt) {
+      state.isCooking = true;
+      playSound('cook');
+      const banner = document.getElementById('cooking-banner');
+      const bar = document.getElementById('cooking-bar');
+      document.getElementById('cooking-title').textContent = thermalOpt.name;
+      document.getElementById('cooking-sub').textContent = thermalOpt.isThermal
+        ? 'Термическая обработка на станции...'
+        : 'Подготовка блюда без нагрева...';
+      banner.classList.add('active');
+
+      // Lid animation
+      const openLid = (thermalOpt.id === 'boil_open');
+      potLid.position.y = openLid ? 1.55 : 1.29;
+      potLid.rotation.z = openLid ? 0.4 : 0;
+
+      const start = performance.now();
+      const duration = 2000;
+      const thermalWorldPos = new THREE.Vector3(4.7, 1.35, 0.6);
+
+      function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        bar.style.width = `${t * 100}%`;
+        if (Math.random() < 0.35 && thermalOpt.isThermal) {
+          spawnParticles(thermalWorldPos, openLid ? 0xf87171 : 0xe0f2fe, 2, 1.1);
+        }
+        if (t < 1) {
+          requestAnimationFrame(step);
+        } else {
+          state.thermal = thermalOpt;
+          state.isCooking = false;
+          banner.classList.remove('active');
+          potLid.position.y = 1.29;
+          potLid.rotation.z = 0;
+
+          const { pct } = calculateVitaminC();
+          if (pct >= 80) {
+            spawnParticles(thermalWorldPos, 0x4ade80, 26, 1.2);
+            playSound('good');
+          } else {
+            spawnParticles(thermalWorldPos, 0xef4444, 26, 0.9);
+            playSound('bad');
+          }
+          updateHandItem();
+          updateHUD();
+          showToast(`Готово! Остаток витамина C: ${pct}%. Отнесите блюдо на станцию 5 «Анализатор».`, 3500);
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function openAnalyzerReport() {
+      if (!state.product || !state.thermal) {
+        showToast('Сначала выберите продукт (Станция 1) и завершите обработку (Станция 4)!');
+        return;
+      }
+
+      const m = MISSIONS[state.missionIdx];
+      const res = calculateVitaminC();
+
+      // Check mission constraints
+      let passed = true;
+      let failReasons = [];
+      if (m.reqProduct && state.product.id !== m.reqProduct) {
+        passed = false;
+        const reqName = PRODUCTS.find(p => p.id === m.reqProduct).name;
+        failReasons.push(`По условию миссии требовался продукт «${reqName}».`);
+      }
+      if (m.reqThermal === true && !state.thermal.isThermal) {
+        passed = false;
+        failReasons.push('По условию миссии требовалась термическая обработка.');
+      }
+      if (m.reqThermal === false && state.thermal.isThermal) {
+        passed = false;
+        failReasons.push('Зелень нужно было подать без тепловой обработки.');
+      }
+      if (res.pct < m.targetPct) {
+        passed = false;
+        failReasons.push(`Сохранено ${res.pct}%, а цель миссии — не менее ${m.targetPct}%.`);
+      }
+
+      let stars = 0;
+      if (m.id === 5) {
+        stars = res.pct >= 85 ? 3 : res.pct >= 60 ? 2 : res.pct >= 30 ? 1 : 0;
+      } else if (passed) {
+        stars = res.pct >= Math.min(95, m.targetPct + 5) ? 3 : 2;
+      } else {
+        stars = res.pct >= 50 ? 1 : 0;
+      }
+
+      playSound(passed ? 'good' : 'bad');
+      spawnParticles(new THREE.Vector3(-4.7, 1.2, 0.6), passed ? 0x4ade80 : 0xef4444, 24, 1.1);
+
+      document.getElementById('report-mission-status').textContent = m.id === 5
+        ? 'Свободный эксперимент завершен'
+        : (passed ? 'Миссия успешно выполнена!' : 'Миссия не выполнена');
+      document.getElementById('report-mission-status').style.color = passed ? '#4ade80' : '#f87171';
+      document.getElementById('report-vit-summary').textContent = `${res.pct}% (${res.mg} мг / 100 г из ${state.product.mg} мг)`;
+      document.getElementById('report-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+
+      const list = document.getElementById('report-list');
+      list.innerHTML = '';
+
+      if (failReasons.length > 0) {
+        list.innerHTML += `<div class="report-item bad"><b>Замечания по миссии:</b> ${failReasons.join(' ')}</div>`;
+      }
+
+      list.innerHTML += `
+        <div class="report-item good">
+          <b>1. Продукт:</b> ${state.product.name} — исходно 100% (${state.product.mg} мг / 100 г).
+        </div>
+        <div class="report-item ${!state.prep || state.prep.loss === 0 ? 'good' : 'bad'}">
+          <b>2. Подготовка:</b> ${state.prep ? state.prep.name : 'Без доп. подготовки'} (${res.prepLoss > 0 ? '-' + res.prepLoss + '%' : (res.acidProt > 0 ? '+10% защиты pH' : '0% потерь')}).
+          <div style="color:#94a3b8;font-size:12px;margin-top:3px;">${state.prep ? state.prep.fact : 'Продукт передан в обработку без задержки.'}</div>
+        </div>
+        <div class="report-item ${!state.cookware || state.cookware.loss === 0 ? 'good' : 'bad'}">
+          <b>3. Посуда:</b> ${state.cookware ? state.cookware.name : 'Стандартная (нержавейка)'} (${res.cookwareLoss > 0 ? '-' + res.cookwareLoss + '%' : '0% потерь'}).
+          <div style="color:#94a3b8;font-size:12px;margin-top:3px;">${state.cookware ? state.cookware.fact : 'Отсутствие контакта с медью и железом предотвращает окисление.'}</div>
+        </div>
+        <div class="report-item ${res.thermalLoss <= 15 ? 'good' : res.thermalLoss <= 40 ? 'warn' : 'bad'}">
+          <b>4. Обработка:</b> ${state.thermal.name} (-${res.thermalLoss}%${res.acidProt > 0 && state.thermal.isThermal ? ', с учетом защиты кислой среды' : ''}).
+          <div style="color:#94a3b8;font-size:12px;margin-top:3px;">${state.thermal.fact}</div>
+        </div>
+      `;
+
+      const nextBtn = document.getElementById('btn-next-mission');
+      nextBtn.style.display = state.missionIdx < MISSIONS.length - 1 ? 'inline-block' : 'none';
+      openOverlay('report-overlay');
+    }
+
+    // =========================================================================
+    // 10. MISSION SELECTOR & BUTTON BINDINGS
+    // =========================================================================
+    function renderMissionSelector() {
+      const box = document.getElementById('mission-selector');
+      box.innerHTML = '';
+      MISSIONS.forEach((m, idx) => {
+        const b = document.createElement('button');
+        b.className = 'mission-btn' + (state.missionIdx === idx ? ' active' : '');
+        b.textContent = m.short;
+        b.onclick = () => {
+          state.missionIdx = idx;
+          resetDish(false);
+          renderMissionSelector();
+          updateHUD();
+        };
+        box.appendChild(b);
+      });
+    }
+    renderMissionSelector();
+    updateHUD();
+
+    document.getElementById('btn-start-game').onclick = () => {
+      initAudio();
+      playSound('select');
+      closeAllModals(true);
+    };
+    document.getElementById('btn-start-help').onclick = () => openOverlay('help-overlay');
+    document.getElementById('btn-missions').onclick = () => {
+      renderMissionSelector();
+      openOverlay('start-overlay');
+    };
+    document.getElementById('btn-help').onclick = () => openOverlay('help-overlay');
+    document.getElementById('btn-reset').onclick = () => resetDish(true);
+    document.getElementById('btn-close-station').onclick = () => closeAllModals(false);
+    document.getElementById('btn-close-report').onclick = () => closeAllModals(false);
+    document.getElementById('btn-close-help').onclick = () => closeAllModals(false);
+    document.getElementById('btn-close-help-bottom').onclick = () => closeAllModals(false);
+
+    document.getElementById('btn-retry-mission').onclick = () => {
+      resetDish(false);
+      closeAllModals(true);
+    };
+
+    document.getElementById('btn-next-mission').onclick = () => {
+      if (state.missionIdx < MISSIONS.length - 1) {
+        state.missionIdx++;
+      }
+      resetDish(false);
+      renderMissionSelector();
+      updateHUD();
+      closeAllModals(true);
+    };
+
+    // =========================================================================
+    // 11. ANIMATION LOOP & MOVEMENT COLLISIONS
+    // =========================================================================
+    const clock = new THREE.Clock();
+
+    function checkCollision(nx, nz) {
+      const margin = 0.55;
+      if (nx < -ROOM_W / 2 + margin || nx > ROOM_W / 2 - margin) return true;
+      if (nz < -ROOM_D / 2 + margin || nz > ROOM_D / 2 - margin) return true;
+      for (const c of colliders) {
+        if (nx > c.minX && nx < c.maxX && nz > c.minZ && nz < c.maxZ) return true;
+      }
+      return false;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+
+      // Player Movement
+      if (!state.modalOpen && !state.isCooking) {
+        const speed = 3.8 * dt;
+        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const move = new THREE.Vector3();
+
+        if (keys['KeyW'] || keys['ArrowUp']) move.add(forward);
+        if (keys['KeyS'] || keys['ArrowDown']) move.sub(forward);
+        if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
+        if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
+
+        if (move.lengthSq() > 0) {
+          move.normalize().multiplyScalar(speed);
+          const nx = camera.position.x + move.x;
+          const nz = camera.position.z + move.z;
+          if (!checkCollision(nx, camera.position.z)) camera.position.x = nx;
+          if (!checkCollision(camera.position.x, nz)) camera.position.z = nz;
+          // Subtle head bob
+          camera.position.y = 1.65 + Math.sin(elapsed * 10) * 0.025;
+        } else {
+          camera.position.y += (1.65 - camera.position.y) * 0.15;
+        }
+      }
+
+      // Hand idle sway
+      if (handMesh) {
+        handMesh.rotation.y = elapsed * 0.6;
+        handMesh.position.y = Math.sin(elapsed * 2.5) * 0.012;
+      }
+
+      // Analyzer glow pulse
+      padGlow.material.emissiveIntensity = 0.55 + Math.sin(elapsed * 3) * 0.25;
+
+      // Ambient steam over steamer
+      steamTimer += dt;
+      if (steamTimer > 0.35) {
+        steamTimer = 0;
+        spawnParticles(new THREE.Vector3(4.7, 1.4, 0.05), 0xf8fafc, 1, 0.55);
+      }
+
+      // Update Particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.life -= p.decay * dt;
+        p.mesh.material.opacity = Math.max(0, p.life);
+        p.mesh.scale.setScalar(1 + (1 - p.life) * 0.9);
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          particles.splice(i, 1);
+        }
+      }
+
+      updateRaycast();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = () => {
+      animate();
+    };
+  </script>
+</body>
+</html>

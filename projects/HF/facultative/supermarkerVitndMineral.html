@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Супермаркет 15+: Умная корзина</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .panel {
+      background: rgba(15, 23, 42, 0.84);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 13px;
+      padding: 10px 14px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      pointer-events: auto;
+    }
+
+    .mission-card {
+      max-width: 390px;
+    }
+
+    .mission-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .badge {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      background: #16a34a;
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .mission-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      margin-bottom: 3px;
+    }
+
+    .mission-desc {
+      font-size: 12px;
+      color: #cbd5e1;
+      line-height: 1.35;
+    }
+
+    .budget-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 8px;
+      margin-bottom: 4px;
+    }
+
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      background: rgba(51, 65, 85, 0.9);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #4ade80);
+      transition: width 0.3s ease, background 0.3s ease;
+    }
+
+    /* Minimap & Teleport */
+    .minimap-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 8px;
+    }
+
+    #minimap {
+      width: 168px;
+      height: 140px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: #0b1220;
+      display: block;
+    }
+
+    .tp-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      width: 168px;
+    }
+
+    .tp-btn {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 3px 2px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s;
+      text-align: center;
+    }
+
+    .tp-btn:hover {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    /* Crosshair & Hover Prompt */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+      z-index: 15;
+      transition: transform 0.14s, border-color 0.14s, background 0.14s;
+    }
+
+    #crosshair.active {
+      transform: translate(-50%, -50%) scale(1.45);
+      border-color: #4ade80;
+      background: rgba(74, 222, 128, 0.35);
+    }
+
+    #hover-tip {
+      position: fixed;
+      top: calc(50% + 18px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #4ade80;
+      color: #f8fafc;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s;
+      z-index: 15;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    #hover-tip.visible { opacity: 1; }
+
+    #hover-tip .key {
+      background: #22c55e;
+      color: #052e16;
+      padding: 1px 6px;
+      border-radius: 5px;
+      margin-right: 6px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    /* Bottom HUD */
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .controls-bar {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      display: flex;
+      gap: 9px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .kbd {
+      background: rgba(51, 65, 85, 0.95);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 5px;
+      padding: 1px 5px;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      pointer-events: auto;
+    }
+
+    .btn {
+      background: linear-gradient(180deg, #1e293b, #0f172a);
+      color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.38);
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn:hover {
+      border-color: #38bdf8;
+      background: linear-gradient(180deg, #334155, #1e293b);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #22c55e, #15803d);
+      border-color: #4ade80;
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(180deg, #4ade80, #16a34a);
+    }
+
+    .btn-accent {
+      background: linear-gradient(180deg, #0ea5e9, #0284c7);
+      border-color: #38bdf8;
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: linear-gradient(180deg, #ef4444, #b91c1c);
+      border-color: #f87171;
+      color: #fff;
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 68px;
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid #38bdf8;
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.22s ease;
+      z-index: 30;
+    }
+
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Modals */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 14, 26, 0.78);
+      backdrop-filter: blur(6px);
+      z-index: 40;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 14px;
+    }
+
+    .overlay.open { display: flex; }
+
+    .modal {
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 16px;
+      max-width: 680px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 20px 22px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+
+    .modal-title { font-size: 19px; font-weight: 800; }
+
+    /* Realistic Product Label */
+    .label-box {
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 12px;
+      padding: 16px;
+      border: 2px solid #cbd5e1;
+      margin-bottom: 14px;
+    }
+
+    .label-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+
+    .label-name { font-size: 18px; font-weight: 900; color: #0f172a; }
+    .label-dept { font-size: 11.5px; font-weight: 700; color: #475569; text-transform: uppercase; }
+    .label-price {
+      background: #facc15;
+      color: #0f172a;
+      font-size: 20px;
+      font-weight: 900;
+      padding: 4px 12px;
+      border-radius: 8px;
+      border: 2px solid #ca8a04;
+      white-space: nowrap;
+    }
+
+    .bju-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin: 10px 0;
+    }
+
+    .bju-cell {
+      background: #e2e8f0;
+      border-radius: 8px;
+      padding: 6px;
+      text-align: center;
+    }
+
+    .bju-cell .k { font-size: 10.5px; color: #475569; font-weight: 700; }
+    .bju-cell .v { font-size: 14px; font-weight: 900; color: #0f172a; }
+
+    .label-section {
+      font-size: 12.5px;
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    /* Basket & Receipt lists */
+    .list-col {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-bottom: 14px;
+    }
+
+    .list-row {
+      background: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 9px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .receipt-item {
+      background: #1e293b;
+      border-left: 4px solid #22c55e;
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      line-height: 1.4;
+    }
+
+    .receipt-item.bad { border-left-color: #ef4444; }
+    .receipt-item.warn { border-left-color: #eab308; }
+
+    .mission-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 9px;
+      margin: 14px 0 16px;
+    }
+
+    .m-opt {
+      background: #1e293b;
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px;
+      padding: 11px 13px;
+      text-align: left;
+      color: #f8fafc;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .m-opt:hover, .m-opt.active {
+      border-color: #4ade80;
+      background: rgba(22, 163, 74, 0.18);
+    }
+
+    .m-opt h4 { font-size: 13.5px; font-weight: 800; color: #4ade80; margin-bottom: 4px; }
+    .m-opt p { font-size: 11.5px; color: #cbd5e1; line-height: 1.35; }
+
+    .ref-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-bottom: 12px;
+    }
+
+    .ref-table th, .ref-table td {
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 7px 9px;
+      text-align: left;
+    }
+
+    .ref-table th { background: #1e293b; color: #38bdf8; }
+
+    @media (max-width: 720px) {
+      .controls-bar { display: none; }
+      #minimap { width: 128px; height: 106px; }
+      .tp-grid { width: 128px; grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="panel mission-card">
+        <div class="mission-top">
+          <span class="badge" id="hud-badge">Миссия 1 / 4</span>
+          <span style="font-size:11px;color:#94a3b8;" id="hud-lock">ЛКМ/ПКМ — обзор</span>
+        </div>
+        <div class="mission-title" id="hud-title">Сбалансированная корзина подростка</div>
+        <div class="mission-desc" id="hud-desc"></div>
+        <div class="budget-row">
+          <span>Корзина: <strong id="hud-count" style="color:#38bdf8;">0 шт.</strong></span>
+          <span id="hud-budget-text">0 ₽ / 1600 ₽</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" id="hud-budget-bar"></div></div>
+      </div>
+
+      <div class="panel minimap-box">
+        <canvas id="minimap" width="168" height="140"></canvas>
+        <div class="tp-grid" id="tp-grid">
+          <button class="tp-btn" data-tp="bread">Хлеб</button>
+          <button class="tp-btn" data-tp="dairy">Молоко</button>
+          <button class="tp-btn" data-tp="meat">Мясо</button>
+          <button class="tp-btn" data-tp="fish">Рыба</button>
+          <button class="tp-btn" data-tp="grocery">Крупы</button>
+          <button class="tp-btn" data-tp="drinks">Напитки</button>
+          <button class="tp-btn" data-tp="cashier" style="grid-column:span 2;background:#15803d;border-color:#4ade80;">Касса</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="panel controls-bar">
+        <span><span class="kbd">WASD</span> / <span class="kbd">↑↓←→</span> Ходьба</span>
+        <span><span class="kbd">Мышь</span> / <span class="kbd">Q E</span> Обзор</span>
+        <span><span class="kbd">E</span> / <span class="kbd">ЛКМ</span> Товар / Касса</span>
+        <span><span class="kbd">B</span> Корзина</span>
+        <span><span class="kbd">H</span> Памятка</span>
+      </div>
+      <div class="hud-actions">
+        <button class="btn btn-primary" id="btn-basket">🛒 Корзина (B)</button>
+        <button class="btn" id="btn-missions">🎯 Миссии</button>
+        <button class="btn" id="btn-guide">📖 Памятка (H)</button>
+        <button class="btn" id="btn-sound">🔊 Звук</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="hover-tip"><span class="key">E / ЛКМ</span><span id="hover-text">Товар</span></div>
+  <div id="toast"></div>
+
+  <!-- START / MISSION MODAL -->
+  <div class="overlay open" id="modal-start">
+    <div class="modal" style="max-width:740px;">
+      <div class="modal-head">
+        <div>
+          <div style="font-size:11px;font-weight:800;color:#4ade80;text-transform:uppercase;letter-spacing:0.08em;">3D-симулятор • Гигиена питания (15+)</div>
+          <div class="modal-title" style="font-size:23px;">Супермаркет 15+: Умная корзина</div>
+        </div>
+      </div>
+      <p style="font-size:13px;color:#cbd5e1;line-height:1.45;">
+        Прогуляйтесь по 3D-супермаркету, изучите реальные этикетки 40 товаров, избегайте продуктов с ЗМЖ, глутаматом (Е621), нитритом натрия и энергетиков, а затем подойдите к кассиру, чтобы пробить корзину и получить разбор по нормам <b>МР 2.3.1.0253-21 (табл. 21)</b>.
+      </p>
+      <div class="mission-grid" id="mission-grid"></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+        <button class="btn" id="btn-start-guide">📖 Памятка покупателя</button>
+        <button class="btn btn-primary" id="btn-enter-store" style="padding:10px 24px;font-size:14.5px;">Войти в магазин →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRODUCT LABEL MODAL -->
+  <div class="overlay" id="modal-product">
+    <div class="modal" style="max-width:560px;">
+      <div class="modal-head">
+        <div class="modal-title">Осмотр этикетки товара</div>
+        <button class="btn" id="btn-close-prod">Закрыть (ESC)</button>
+      </div>
+      <div class="label-box">
+        <div class="label-top">
+          <div>
+            <div class="label-dept" id="prod-dept">Отдел</div>
+            <div class="label-name" id="prod-name">Название</div>
+            <div style="font-size:12px;color:#475569;margin-top:2px;" id="prod-weight">Масса нетто: 500 г</div>
+          </div>
+          <div class="label-price" id="prod-price">45 ₽</div>
+        </div>
+        <div style="font-size:11px;font-weight:800;color:#475569;text-transform:uppercase;">Пищевая ценность на 100 г:</div>
+        <div class="bju-grid">
+          <div class="bju-cell"><div class="k">Белки</div><div class="v" id="prod-p">0 г</div></div>
+          <div class="bju-cell"><div class="k">Жиры</div><div class="v" id="prod-f">0 г</div></div>
+          <div class="bju-cell"><div class="k">Углеводы</div><div class="v" id="prod-c">0 г</div></div>
+          <div class="bju-cell"><div class="k">Ккал</div><div class="v" id="prod-k">0</div></div>
+        </div>
+        <div class="label-section"><b>Состав:</b> <span id="prod-ing"></span></div>
+        <div class="label-section"><b>Условия хранения:</b> <span id="prod-store"></span></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button class="btn btn-danger" id="btn-prod-remove" style="display:none;">Убрать из корзины</button>
+        <button class="btn btn-primary" id="btn-prod-add">🛒 Положить в корзину</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BASKET MODAL -->
+  <div class="overlay" id="modal-basket">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="modal-title">Ваша корзина</div>
+        <button class="btn" id="btn-close-basket">Закрыть</button>
+      </div>
+      <div id="basket-summary" style="font-size:13px;color:#cbd5e1;margin-bottom:10px;"></div>
+      <div class="list-col" id="basket-list"></div>
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-danger" id="btn-clear-basket">Очистить корзину</button>
+        <button class="btn btn-primary" id="btn-go-cashier">Перейти к кассе →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECEIPT / CHECKOUT MODAL -->
+  <div class="overlay" id="modal-receipt">
+    <div class="modal" style="max-width:740px;">
+      <div class="modal-head">
+        <div class="modal-title">🧾 Кассовый чек и экспертиза корзины</div>
+        <button class="btn" id="btn-close-receipt">Закрыть</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;padding:12px 16px;border-radius:12px;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+        <div>
+          <div style="font-size:13px;font-weight:700;" id="rec-status">Результат</div>
+          <div style="font-size:19px;font-weight:900;color:#f8fafc;" id="rec-total">Итого: 0 ₽</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:26px;color:#facc15;letter-spacing:2px;" id="rec-stars">★★★</div>
+          <div style="font-size:12px;color:#38bdf8;font-weight:800;" id="rec-points">0 баллов</div>
+        </div>
+      </div>
+
+      <div id="rec-reasons" style="margin-bottom:10px;"></div>
+
+      <div style="background:#1e293b;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.45;">
+        <div style="font-weight:800;color:#38bdf8;margin-bottom:4px;">Сравнение БЖУ корзины (в пересчете на массу) с суточной нормой 15–17 лет (МР 2.3.1.0253-21, табл. 21):</div>
+        <div id="rec-bju-compare"></div>
+      </div>
+
+      <div class="list-col" id="rec-items"></div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+        <button class="btn" id="btn-rec-retry">Изменить корзину</button>
+        <button class="btn btn-primary" id="btn-rec-next">Следующая миссия →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BUYER'S GUIDE MODAL -->
+  <div class="overlay" id="modal-guide">
+    <div class="modal" style="max-width:740px;">
+      <div class="modal-head">
+        <div class="modal-title">📖 Памятка покупателя: как читать маркировку</div>
+        <button class="btn" id="btn-close-guide">Закрыть</button>
+      </div>
+      <table class="ref-table">
+        <thead>
+          <tr><th>Признак на этикетке</th><th>Что это значит для здоровья</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><b>БЗМЖ vs С ЗМЖ</b></td><td><b>БЗМЖ</b> — натуральный молочный жир. <b>С ЗМЖ</b> — заменитель (пальмовое/модифицированное масло), снижает пищевую ценность и содержит лишние насыщенные жиры.</td></tr>
+          <tr><td><b>Макароны: Группа А vs В</b></td><td><b>Группа А</b> (твердые сорта пшеницы) — медленные углеводы и 12–14 г белка. <b>Группа В</b> — обычная хлебопекарная мука.</td></tr>
+          <tr><td><b>Порядок ингредиентов</b></td><td>Компоненты указаны по убыванию массы: если на 1–2 месте сахар, вода или растительный жир — продукт беден нутриентами.</td></tr>
+          <tr><td><b>Критичные Е-добавки</b></td><td><b>Е621</b> (глутамат натрия), <b>нитрит натрия</b> (в колбасах/сосисках), красители <b>Е110, Е124</b> (могут влиять на внимание детей), <b>кофеин + таурин</b> (энергетики вредны подросткам).</td></tr>
+          <tr><td><b>Нормы 15–17 лет (МР 2.3.1.0253-21, табл. 21)</b></td><td><b>Юноши:</b> 2900 ккал • Белки 87 г • Жиры 97 г • Углеводы 421 г.<br><b>Девушки:</b> 2500 ккал • Белки 75 г • Жиры 83 г • Углеводы 363 г.</td></tr>
+        </tbody>
+      </table>
+      <div style="text-align:right;"><button class="btn btn-accent" id="btn-close-guide-2">Понятно</button></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // =========================================================================
+    // 1. CATALOG OF 40 REAL PRODUCTS
+    // =========================================================================
+    const DEPTS = {
+      bread:   { name: 'Хлеб и выпечка',       color: '#d97706', tp: [-7.0, -3.5, Math.PI / 2] },
+      dairy:   { name: 'Молочный отдел',       color: '#0284c7', tp: [-4.0, -5.8, 0] },
+      meat:    { name: 'Мясо и полуфабрикаты', color: '#dc2626', tp: [4.2, -5.8, 0] },
+      fish:    { name: 'Рыбный отдел',         color: '#0891b2', tp: [7.2, -3.5, -Math.PI / 2] },
+      grocery: { name: 'Бакалея и макароны',   color: '#65a30d', tp: [-3.2, 1.8, 0] },
+      drinks:  { name: 'Напитки',              color: '#7c3aed', tp: [7.2, 3.2, -Math.PI / 2] },
+      cashier: { name: 'Кассы',                color: '#16a34a', tp: [-3.8, 7.6, 0] }
+    };
+
+    const PRODUCTS = [
+      // ХЛЕБ (6)
+      { id: 1, dept: 'bread', name: 'Хлеб пшеничный', weight: 500, wText: '500 г', price: 45, p: 7.5, f: 1.0, c: 48.5, kcal: 232, ing: 'Мука пшеничная 1с, вода питьевая, соль пищевая, дрожжи хлебопекарные прессованные.', store: 'От +6°C до +23°C.', shape: 'loaf', col: '#d49a5a', flags: { clean: true } },
+      { id: 2, dept: 'bread', name: 'Хлеб Зёрнышко', weight: 250, wText: '250 г', price: 46, p: 7, f: 3, c: 41, kcal: 210, ing: 'Мука ржаная, мука пшеничная, заварка, семя подсолнечника, кориандр, соль, дрожжи.', store: 'При +20±2°C 36 часов.', shape: 'loaf', col: '#6b4423', flags: { clean: true, grain: true } },
+      { id: 3, dept: 'bread', name: 'Хлеб Бородинский', weight: 375, wText: '375 г', price: 65, p: 7, f: 1.5, c: 53.5, kcal: 255, ing: 'Мука пшеничная, мука ржаная обдирная, солод, кориандр, соль (Е536), стабилизатор Е170, антиокислители Е300, Е330.', store: 'От +6°C до +28°C.', shape: 'loaf', col: '#4a2c18', flags: { grain: true } },
+      { id: 4, dept: 'bread', name: 'Калач с кунжутом', weight: 340, wText: '340 г', price: 70, p: 9, f: 11, c: 55, kcal: 358, ing: 'Мука в/с, вода, сахар-песок, маргарин, масло растительное, дрожжи, яйца, кунжут, улучшитель.', store: 'От +6°C до +23°C.', shape: 'ring', col: '#c98236', flags: { pastry: true } },
+      { id: 5, dept: 'bread', name: 'Слойка с яблоком', weight: 70, wText: '70 г', price: 35, p: 4, f: 16, c: 38, kcal: 320, ing: 'Мука в/с, сахар, маргарин, консервант сорбат калия, ароматизатор, яблоко, модифицированный крахмал.', store: 'От +18°C до +22°C 24 ч.', shape: 'pastry', col: '#dda15e', flags: { pastry: true, fastfood: true } },
+      { id: 6, dept: 'bread', name: 'Чебурек жареный', weight: 100, wText: '100 г', price: 74, p: 11, f: 20, c: 26, kcal: 329, ing: 'Мука в/с, масло растительное (фритюр), филе куриное, говядина, свинина, лук, соль, перец.', store: 'От +16°C до +20°C 3 часа.', shape: 'pastry', col: '#b45309', flags: { fastfood: true } },
+
+      // МОЛОЧНЫЙ ОТДЕЛ (12)
+      { id: 7, dept: 'dairy', name: 'Молоко Простоквашино 2,5% БЗМЖ', weight: 930, wText: '930 мл', price: 95, p: 3, f: 2.5, c: 4.7, kcal: 53, ing: 'Молоко нормализованное. Без заменителя молочного жира.', store: 'От +2°C до +6°C.', shape: 'bottle', col: '#f8fafc', cap: '#2563eb', flags: { clean: true, dairy: true } },
+      { id: 8, dept: 'dairy', name: 'Кефир Простоквашино 2,5% БЗМЖ', weight: 930, wText: '930 г', price: 100, p: 3, f: 2.5, c: 4, kcal: 51, ing: 'Нормализованное молоко, закваска на кефирных грибках. Без ЗМЖ.', store: 'От +2°C до +6°C.', shape: 'bottle', col: '#f1f5f9', cap: '#16a34a', flags: { clean: true, dairy: true } },
+      { id: 9, dept: 'dairy', name: 'Творог Простоквашино 5% БЗМЖ', weight: 200, wText: '200 г', price: 110, p: 15, f: 5, c: 3, kcal: 117, ing: 'Нормализованное молоко, закваска молочнокислых культур. Без ЗМЖ.', store: 'От +2°C до +6°C.', shape: 'box', col: '#dbeafe', flags: { clean: true, dairy: true, highProtein: true } },
+      { id: 10, dept: 'dairy', name: 'Продукт из творога «365 дней» 24% С ЗМЖ', weight: 500, wText: '500 г', price: 137, p: 2.8, f: 24, c: 6.5, kcal: 253, ing: 'Восстановленное молоко, заменитель молочного жира (пальмовое масло), изолят соевого белка, Е451, консервант сорбат калия.', store: 'От +2°C до +6°C.', shape: 'bag', col: '#fef08a', flags: { zmzh: true, dairy: true } },
+      { id: 11, dept: 'dairy', name: 'Йогурт TEOS Греческий 2% БЗМЖ', weight: 140, wText: '140 г', price: 60, p: 8, f: 2, c: 4.2, kcal: 50, ing: 'Молоко нормализованное пастеризованное с использованием закваски. Без сахара и ЗМЖ.', store: 'От +2°C до +6°C.', shape: 'cup', col: '#1d4ed8', flags: { clean: true, dairy: true, highProtein: true } },
+      { id: 12, dept: 'dairy', name: 'Десерт глазированный «365 дней» 23% С ЗМЖ', weight: 38, wText: '38 г', price: 15, p: 4, f: 23, c: 35, kcal: 360, ing: 'Крем на растительных маслах, сахар, кондитерская глазурь (гидрогенизированное пальмоядровое масло), ЗМЖ, Е476.', store: 'От +2°C до +6°C.', shape: 'bar', col: '#facc15', flags: { zmzh: true, dairy: true, fastfood: true } },
+      { id: 13, dept: 'dairy', name: 'Масло сливочное Брест-Литовск 82,5% БЗМЖ', weight: 180, wText: '180 г', price: 190, p: 0.5, f: 82.5, c: 0.8, kcal: 748, ing: 'Пастеризованные сливки. Без ЗМЖ.', store: 'От +2°C до +6°C.', shape: 'brick', col: '#fef3c7', flags: { clean: true, dairy: true } },
+      { id: 14, dept: 'dairy', name: 'Спред растительно-жировой «365 дней» 60%', weight: 450, wText: '450 г', price: 145, p: 0, f: 60, c: 0, kcal: 540, ing: 'Растительные масла в натуральном и модифицированном виде, вода, соль, сорбат калия, антиокислители Е320, Е321.', store: 'От 0°C до +10°C.', shape: 'tub', col: '#ef4444', flags: { zmzh: true } },
+      { id: 15, dept: 'dairy', name: 'Сыр Брест-Литовск Российский 50% БЗМЖ', weight: 200, wText: '200 г', price: 210, p: 21, f: 28.5, c: 0, kcal: 340.5, ing: 'Молоко коровье нормализованное, закваска, соль, хлорид кальция, ферментный препарат.', store: 'От +4°C до +10°C.', shape: 'cheese', col: '#fbbf24', flags: { clean: true, dairy: true, highProtein: true } },
+      { id: 16, dept: 'dairy', name: 'Яйцо куриное РОСКАР Экстра С0 (10 шт)', weight: 650, wText: '10 шт (650 г)', price: 149, p: 13, f: 11, c: 0, kcal: 150, ing: 'Яйцо куриное столовое отборное.', store: 'От 0°C до +20°C.', shape: 'carton', col: '#d6bfa8', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 17, dept: 'dairy', name: 'Йогурт VIOLA FREE безлактозный 3,4%', weight: 180, wText: '180 г', price: 60, p: 4.6, f: 3.4, c: 6.3, kcal: 74, ing: 'Молоко нормализованное безлактозное, молочный белок, йогуртовая закваска. Без сахара и лактозы.', store: 'От +2°C до +6°C.', shape: 'cup', col: '#1e40af', flags: { clean: true, lactoseFree: true } },
+      { id: 18, dept: 'dairy', name: 'NEMOLOKO Yo\'gurt соевый Клубника', weight: 130, wText: '130 г', price: 75, p: 5, f: 5, c: 11, kcal: 110, ing: 'Вода, клубника, соевый белок, масло рапсовое, витаминно-минеральный премикс (D2, B2, B12, кальций), закваска. Без молока.', store: 'От +2°C до +6°C.', shape: 'cup', col: '#84cc16', flags: { clean: true, lactoseFree: true } },
+
+      // МЯСО И ПОЛУФАБРИКАТЫ (9)
+      { id: 19, dept: 'meat', name: 'Филе индейки ПАВА ПАВА Премиум', weight: 500, wText: '500 г', price: 421, p: 23, f: 1.5, c: 0, kcal: 110, ing: 'Мясо индеек: филе грудки охлажденное.', store: 'От -2°C до +2°C.', shape: 'tray', col: '#fda4af', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 20, dept: 'meat', name: 'Филе куриное «365 дней»', weight: 800, wText: '800 г', price: 420, p: 19, f: 5, c: 0, kcal: 120, ing: 'Мясо цыплят-бройлеров охлажденное.', store: 'От -2°C до +4°C.', shape: 'tray', col: '#fecdd3', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 21, dept: 'meat', name: 'Говядина тазобедренная кат. А', weight: 1000, wText: '1 кг', price: 884, p: 19, f: 3, c: 0, kcal: 123, ing: 'Говядина бескостная категории А. Богатый источник гемового железа.', store: 'От -1,5°C до +6°C.', shape: 'tray', col: '#b91c1c', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 22, dept: 'meat', name: 'Печень индейки ИНДИЛАЙТ', weight: 500, wText: '500 г', price: 368, p: 18, f: 10, c: 0, kcal: 162, ing: 'Печень индейки охлажденная (железо, витамин A, B12).', store: 'От 0°C до +4°C.', shape: 'tray', col: '#7f1d1d', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 23, dept: 'meat', name: 'Сосиски «Папа Может» Сочные мини', weight: 140, wText: '140 г', price: 105, p: 10, f: 13, c: 5, kcal: 177, ing: 'Свинина, мясо цыпленка мех. обвалки, шкурка свиная, крахмал, нитрит натрия, пирофосфаты, глутамат натрия Е621.', store: 'От 0°C до +6°C.', shape: 'sausage_pack', col: '#f97316', flags: { e621: true, nitrite: true, fastfood: true } },
+      { id: 24, dept: 'meat', name: 'Сервелат «365 дней» варено-копченый', weight: 800, wText: '800 г', price: 250, p: 11, f: 24, c: 5, kcal: 276, ing: 'Мясо цыплят мех. обвалки, шпик, шкурка, соевая клетчатка, Е621, Е627, Е631, фиксатор окраски нитрит натрия.', store: 'От +2°C до +6°C.', shape: 'sausage', col: '#991b1b', flags: { e621: true, nitrite: true, fastfood: true } },
+      { id: 25, dept: 'meat', name: 'Смесь овощная Мираторг Итальянская', weight: 400, wText: '400 г', price: 220, p: 3, f: 0, c: 7.9, kcal: 45, ing: 'Капуста брокколи, кукуруза, перец сладкий, морковь, томаты черри, горошек зеленый.', store: 'Не выше -18°C.', shape: 'bag', col: '#16a34a', flags: { clean: true, veg: true } },
+      { id: 26, dept: 'meat', name: 'Черника «Свой Урожай» замороженная', weight: 300, wText: '300 г', price: 250, p: 1.1, f: 0.6, c: 7.6, kcal: 40, ing: 'Черника быстрозамороженная 100%.', store: 'Не выше -18°C.', shape: 'bag', col: '#312e81', flags: { clean: true, veg: true } },
+      { id: 27, dept: 'meat', name: 'Пельмени «Чистый Состав» с телятиной', weight: 800, wText: '800 г', price: 460, p: 9, f: 11, c: 21, kcal: 220, ing: 'Мука в/с, вода, яйцо, телятина, говядина, лук репчатый, соль, чеснок, перец. Без сои и консервантов.', store: 'Не выше -18°C.', shape: 'bag', col: '#1e1b4b', flags: { clean: true, proteinSource: true } },
+
+      // РЫБНЫЙ ОТДЕЛ (4)
+      { id: 28, dept: 'fish', name: 'Форель радужная стейк', weight: 300, wText: '300 г', price: 579, p: 17, f: 11, c: 0, kcal: 167, ing: 'Форель радужная охлажденная (источник Омега-3 и витамина D).', store: 'От 0°C до +4°C.', shape: 'steak', col: '#fb7185', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 29, dept: 'fish', name: 'Судак филе без кожи', weight: 500, wText: '500 г', price: 630, p: 19, f: 0.8, c: 0, kcal: 109, ing: 'Судак филе без кожи охлажденное.', store: 'От -2°C до 0°C.', shape: 'steak', col: '#e2e8f0', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 30, dept: 'fish', name: 'Горбуша ДОБРОФЛОТ натуральная', weight: 245, wText: '245 г', price: 263, p: 21, f: 6, c: 0, kcal: 138, ing: 'Горбуша, соль пищевая.', store: 'От 0°C до +20°C.', shape: 'can_flat', col: '#0284c7', flags: { clean: true, proteinSource: true, highProtein: true } },
+      { id: 31, dept: 'fish', name: 'Икра лососевая имитированная «Выбор Семьи»', weight: 95, wText: '95 г', price: 157, p: 0.3, f: 6.5, c: 1.5, kcal: 65, ing: 'Рыбный жир, усилители вкуса Е621, Е627, Е631, загустители Е466, красители Е110, Е124 (могут оказывать отрицательное влияние на активность и внимание детей).', store: 'От 0°C до +5°C.', shape: 'jar', col: '#ea580c', flags: { e621: true, badDye: true, imitation: true } },
+
+      // БАКАЛЕЯ И МАКАРОНЫ (5)
+      { id: 32, dept: 'grocery', name: 'Гречка Мистраль ядрица', weight: 900, wText: '900 г', price: 148, p: 12, f: 3.4, c: 64.2, kcal: 335, ing: 'Крупа гречневая ядрица высший сорт. Клетчатка 7,8 г.', store: 'В сухом месте до +25°C.', shape: 'pack_tall', col: '#78350f', flags: { clean: true, grain: true, highProtein: true } },
+      { id: 33, dept: 'grocery', name: 'Овсяные хлопья MAKFA Геркулес', weight: 400, wText: '400 г', price: 83, p: 12, f: 6, c: 62, kcal: 360, ing: 'Хлопья овсяные традиционные. Пищевые волокна 6,5 г.', store: 'В сухом месте до +25°C.', shape: 'box', col: '#f59e0b', flags: { clean: true, grain: true } },
+      { id: 34, dept: 'grocery', name: 'Чечевица зеленая Националь', weight: 450, wText: '450 г', price: 158, p: 24, f: 1, c: 51, kcal: 310, ing: 'Чечевица зеленая продовольственная. Богатый источник растительного белка и железа.', store: 'В сухом месте.', shape: 'pack_tall', col: '#15803d', flags: { clean: true, grain: true, highProtein: true } },
+      { id: 35, dept: 'grocery', name: 'Макароны BARILLA Spaghetti №5 гр. А', weight: 450, wText: '450 г', price: 115, p: 14, f: 2, c: 69.7, kcal: 359, ing: 'Мука из твердой пшеницы высшего сорта (группа А), вода.', store: 'В сухом месте до +40°C.', shape: 'pasta_box', col: '#1e3a8a', flags: { clean: true, grain: true, highProtein: true } },
+      { id: 36, dept: 'grocery', name: 'Лапша DOSHIRAK Чан рамен', weight: 86, wText: '86 г', price: 73, p: 8.1, f: 17.6, c: 61.1, kcal: 435, ing: 'Мука в/с, масло растительное, соль (Е536), усилитель вкуса Е621, ароматизаторы, стабилизаторы Е452.', store: 'В сухом месте до +35°C.', shape: 'noodle', col: '#dc2626', flags: { e621: true, fastfood: true } },
+
+      // НАПИТКИ (4)
+      { id: 37, dept: 'drinks', name: 'Вода Святой Источник негазированная', weight: 1500, wText: '1,5 л', price: 81, p: 0, f: 0, c: 0, kcal: 0, ing: 'Вода питьевая природная (кальций, магний, гидрокарбонаты).', store: 'От +2°C до +25°C.', shape: 'bottle_big', col: '#bae6fd', cap: '#0284c7', flags: { clean: true, water: true } },
+      { id: 38, dept: 'drinks', name: 'Сок Сады Придонья Мультифрукт 100%', weight: 1000, wText: '1 л', price: 137, p: 0, f: 0, c: 11.5, kcal: 46, ing: 'Апельсиновый, ананасовый, яблочный соки, персиковое пюре, пюре киви, сок маракуйи. Без добавленного сахара.', store: 'От 0°C до +25°C.', shape: 'juice', col: '#22c55e', flags: { clean: true, water: true } },
+      { id: 39, dept: 'drinks', name: 'Напиток Добрый Кола сильногазированный', weight: 1000, wText: '1 л', price: 126, p: 0, f: 0, c: 4.5, kcal: 18, ing: 'Вода, сахар, подсластители (цикламат, ацесульфам, сукралоза), сорбат калия, краситель тартразин.', store: 'От 0°C до +25°C.', shape: 'bottle_big', col: '#451a03', cap: '#dc2626', flags: { soda: true, fastfood: true, badDye: true } },
+      { id: 40, dept: 'drinks', name: 'Энергетик BURN Апельсин', weight: 450, wText: '0,45 л', price: 146, p: 0.2, f: 0, c: 16, kcal: 65, ing: 'Вода, сахар, таурин 230 мг/100 мл, кофеин 30 мг/100 мл, консерванты, красители тартразин и красный очаровательный АС.', store: 'От 0°C до +25°C.', shape: 'can_tall', col: '#111827', flags: { energy: true, soda: true, fastfood: true, badDye: true } }
+    ];
+
+    const MISSIONS = [
+      {
+        id: 0,
+        badge: 'Миссия 1 / 4',
+        title: 'Сбалансированная корзина подростка (15 лет)',
+        desc: 'Бюджет 1600 ₽. Соберите товары минимум из 5 отделов (хлеб/крупа, молочка БЗМЖ, мясо/рыба/яйца, овощи/ягоды, вода/сок). Без ЗМЖ, энергетиков и имитаций.',
+        budget: 1600
+      },
+      {
+        id: 1,
+        badge: 'Миссия 2 / 4',
+        title: 'Детектив этикеток: Чистый состав',
+        desc: 'Бюджет 1400 ₽. Соберите 6 товаров из разных отделов без ЗМЖ, без глутамата (Е621), без нитрита натрия и красителей Е110/Е124.',
+        budget: 1400
+      },
+      {
+        id: 2,
+        badge: 'Миссия 3 / 4',
+        title: 'Спорт и рост: Белковый приоритет',
+        desc: 'Бюджет 1800 ₽. Соберите не менее 5 полезных белковых/крупяных позиций (птица, рыба, яйца, творог/греческий йогурт, гречка/чечевица/паста гр. А) без фастфуда и газировок.',
+        budget: 1800
+      },
+      {
+        id: 3,
+        badge: 'Миссия 4 / 4',
+        title: 'Безлактозный выбор',
+        desc: 'Бюджет 1500 ₽. Соберите 5 товаров: безлактозный/растительный йогурт, птица/рыба, крупа, овощи/ягоды и вода — без обычного коровьего молока, творога и сыра.',
+        budget: 1500
+      },
+      {
+        id: 4,
+        badge: 'Свободный режим',
+        title: 'Свободный шопинг',
+        desc: 'Без ограничений бюджета и состава: исследуйте супермаркет, читайте этикетки и проверяйте корзину на кассе.',
+        budget: 5000
+      }
+    ];
+
+    // =========================================================================
+    // 2. GAME STATE & AUDIO
+    // =========================================================================
+    const state = {
+      missionIdx: 0,
+      basket: [], // array of product objects
+      modalOpen: true,
+      pointerLocked: false,
+      dragging: false,
+      soundOn: true,
+      inspectedProd: null
+    };
+
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playSound(kind) {
+      if (!state.soundOn) return;
+      initAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const tone = (f, t, d, w = 'sine', v = 0.08, endF = null) => {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = w;
+        o.frequency.setValueAtTime(f, t);
+        if (endF) o.frequency.exponentialRampToValueAtTime(endF, t + d);
+        g.gain.setValueAtTime(v, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + d);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t); o.stop(t + d);
+      };
+      if (kind === 'step') tone(110, now, 0.05, 'triangle', 0.025, 65);
+      else if (kind === 'pick') tone(520, now, 0.09, 'triangle', 0.09, 760);
+      else if (kind === 'remove') tone(420, now, 0.09, 'sine', 0.08, 260);
+      else if (kind === 'beep') tone(1680, now, 0.11, 'square', 0.06);
+      else if (kind === 'win') {
+        [523, 659, 784, 1046].forEach((f, i) => tone(f, now + i * 0.1, 0.25, 'triangle', 0.1));
+      } else if (kind === 'fail') {
+        tone(250, now, 0.2, 'sawtooth', 0.08, 150);
+      }
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, LIGHTING & PROCEDURAL TEXTURES
+    // =========================================================================
+    const wrap = document.getElementById('canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xe2e8f0);
+    scene.fog = new THREE.Fog(0xe2e8f0, 18, 36);
+
+    const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 60);
+    camera.position.set(0, 1.65, 8.2);
+    scene.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+
+    // Bright Supermarket Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+    const sun = new THREE.DirectionalLight(0xfffbeb, 0.6);
+    sun.position.set(5, 11, 6);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    scene.add(sun);
+
+    const warmBreadLight = new THREE.PointLight(0xfde68a, 0.7, 9);
+    warmBreadLight.position.set(-8.5, 3.2, -3.5);
+    scene.add(warmBreadLight);
+
+    const coolDairyLight = new THREE.PointLight(0xbae6fd, 0.7, 10);
+    coolDairyLight.position.set(-4.0, 3.2, -7.2);
+    scene.add(coolDairyLight);
+
+    const coolFishLight = new THREE.PointLight(0xa5f3fc, 0.65, 9);
+    coolFishLight.position.set(8.5, 3.2, -3.5);
+    scene.add(coolFishLight);
+
+    // Procedural Canvas Textures
+    function makeTileTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(3, 3, 122, 122);
+      ctx.fillRect(131, 131, 122, 122);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(131, 3, 122, 122);
+      ctx.fillRect(3, 131, 122, 122);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(14, 12);
+      return t;
+    }
+
+    function makeSignTex(title, bg = '#0f172a', accent = '#22c55e') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, 512, 16);
+      ctx.fillRect(0, 112, 512, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 34px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, 256, 66);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeIceTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 180; i++) {
+        ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.75)' : 'rgba(125,211,252,0.45)';
+        ctx.beginPath();
+        ctx.arc(Math.random() * 256, Math.random() * 256, 3 + Math.random() * 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeBeltTex() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.fillStyle = '#334155';
+      for (let y = 0; y < 128; y += 16) ctx.fillRect(0, y, 128, 4);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(1, 3);
+      return t;
+    }
+
+    function makeFaceTex(skin = '#f3cfb6', smile = true) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = skin;
+      ctx.fillRect(0, 0, 128, 128);
+      // Eyes
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath(); ctx.arc(44, 54, 5, 0, Math.PI * 2); ctx.arc(84, 54, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(42, 52, 1.8, 0, Math.PI * 2); ctx.arc(82, 52, 1.8, 0, Math.PI * 2); ctx.fill();
+      // Brows
+      ctx.strokeStyle = '#3b281c'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(35, 43); ctx.lineTo(52, 43); ctx.moveTo(76, 43); ctx.lineTo(93, 43); ctx.stroke();
+      // Smile
+      ctx.strokeStyle = '#9f4a45'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      if (smile) ctx.arc(64, 72, 14, 0.15 * Math.PI, 0.85 * Math.PI);
+      else { ctx.moveTo(52, 80); ctx.lineTo(76, 80); }
+      ctx.stroke();
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeProdLabelTex(prod) {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = prod.col;
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.fillRect(10, 18, 236, 92);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 20px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      const short = prod.name.length > 18 ? prod.name.slice(0, 17) + '…' : prod.name;
+      ctx.fillText(short, 128, 56);
+      ctx.fillStyle = '#15803d';
+      ctx.font = 'bold 22px Segoe UI, sans-serif';
+      ctx.fillText(`${prod.price} ₽`, 128, 90);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // =========================================================================
+    // 4. SUPERMARKET ARCHITECTURE (24m x 20m x 5m)
+    // =========================================================================
+    const STORE_W = 24, STORE_D = 20, STORE_H = 5;
+    const colliders = []; // { minX, maxX, minZ, maxZ }
+    const interactables = []; // meshes with userData.type ('product' | 'cashier')
+
+    function addCollider(x, z, w, d) {
+      colliders.push({ minX: x - w / 2 - 0.32, maxX: x + w / 2 + 0.32, minZ: z - d / 2 - 0.32, maxZ: z + d / 2 + 0.32 });
+    }
+
+    // Floor & Ceiling
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(STORE_W, STORE_D),
+      new THREE.MeshStandardMaterial({ map: makeTileTex(), roughness: 0.35, metalness: 0.08 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const ceil = new THREE.Mesh(
+      new THREE.PlaneGeometry(STORE_W, STORE_D),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 })
+    );
+    ceil.rotation.x = Math.PI / 2;
+    ceil.position.y = STORE_H;
+    scene.add(ceil);
+
+    // Walls
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.8 });
+    [
+      { p: [0, STORE_H / 2, -STORE_D / 2], r: [0, 0, 0], w: STORE_W },
+      { p: [0, STORE_H / 2, STORE_D / 2],  r: [0, Math.PI, 0], w: STORE_W },
+      { p: [-STORE_W / 2, STORE_H / 2, 0], r: [0, Math.PI / 2, 0], w: STORE_D },
+      { p: [STORE_W / 2, STORE_H / 2, 0],  r: [0, -Math.PI / 2, 0], w: STORE_D }
+    ].forEach(w => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w.w, STORE_H), wallMat);
+      m.position.set(...w.p);
+      m.rotation.set(...w.r);
+      m.receiveShadow = true;
+      scene.add(m);
+    });
+
+    // Colored Accent Wall Frieze
+    const frieze = new THREE.Mesh(
+      new THREE.BoxGeometry(STORE_W - 0.1, 0.35, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0x16a34a })
+    );
+    frieze.position.set(0, 4.4, -STORE_D / 2 + 0.04);
+    scene.add(frieze);
+
+    // Glass Entrance Doors (South wall z = 10)
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.8, 0.12), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+    doorFrame.position.set(0, 1.4, STORE_D / 2 - 0.08);
+    scene.add(doorFrame);
+    const doorGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 2.5),
+      new THREE.MeshStandardMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.45, roughness: 0.1 })
+    );
+    doorGlass.position.set(0, 1.35, STORE_D / 2 - 0.15);
+    doorGlass.rotation.y = Math.PI;
+    scene.add(doorGlass);
+
+    // Ceiling Linear LED Lights
+    [-7, 0, 7].forEach(lx => {
+      [-6, 0, 6].forEach(lz => {
+        const led = new THREE.Mesh(
+          new THREE.BoxGeometry(3.4, 0.09, 0.32),
+          new THREE.MeshBasicMaterial({ color: 0xffffff })
+        );
+        led.position.set(lx, STORE_H - 0.12, lz);
+        scene.add(led);
+      });
+    });
+
+    // Hanging Department Signs
+    function addHangingSign(text, x, z, rotY, color) {
+      const g = new THREE.Group();
+      g.position.set(x, 3.9, z);
+      g.rotation.y = rotY;
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.72, 0.08),
+        new THREE.MeshBasicMaterial({ map: makeSignTex(text, '#0f172a', color) })
+      );
+      g.add(board);
+      const wireMat = new THREE.MeshBasicMaterial({ color: 0x64748b });
+      [-1.2, 1.2].forEach(wx => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6), wireMat);
+        w.position.set(wx, 0.9, 0);
+        g.add(w);
+      });
+      scene.add(g);
+    }
+
+    addHangingSign('ХЛЕБ И ВЫПЕЧКА', -10.2, -3.5, Math.PI / 2, '#d97706');
+    addHangingSign('МОЛОЧНЫЙ ОТДЕЛ', -4.0, -8.8, 0, '#0284c7');
+    addHangingSign('МЯСО И ПОЛУФАБРИКАТЫ', 4.2, -8.8, 0, '#dc2626');
+    addHangingSign('РЫБНЫЙ ОТДЕЛ', 10.2, -3.5, -Math.PI / 2, '#0891b2');
+    addHangingSign('БАКАЛЕЯ И МАКАРОНЫ', -3.2, -0.8, 0, '#65a30d');
+    addHangingSign('НАПИТКИ', 10.2, 3.2, -Math.PI / 2, '#7c3aed');
+    addHangingSign('КАССЫ', -3.9, 5.2, 0, '#16a34a');
+
+    // =========================================================================
+    // 5. EQUIPMENT FOR 6 DEPARTMENTS + 2 CHECKOUTS
+    // =========================================================================
+    const beltTextures = [];
+
+    // 1) Bread Wooden Rack (Left, x = -10.5, z = -3.5)
+    const breadRack = new THREE.Group();
+    breadRack.position.set(-10.5, 0, -3.5);
+    breadRack.rotation.y = Math.PI / 2;
+    scene.add(breadRack);
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.7 });
+    const rackBack = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.3, 0.15), woodMat);
+    rackBack.position.set(0, 1.15, -0.45);
+    breadRack.add(rackBack);
+    [0.65, 1.3, 1.95].forEach(sy => {
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.08, 0.85), woodMat);
+      sh.position.set(0, sy, 0);
+      sh.rotation.x = 0.12;
+      breadRack.add(sh);
+    });
+    addCollider(-10.5, -3.5, 1.1, 5.7);
+
+    // 2) Dairy Open Cooler (Back-Left, x = -4.0, z = -8.9)
+    const dairyCooler = new THREE.Group();
+    dairyCooler.position.set(-4.0, 0, -8.9);
+    scene.add(dairyCooler);
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+    const blueMetal = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 });
+    dairyCooler.add(new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.5, 0.2), whiteMat).translateY(1.25).translateZ(-0.5));
+    dairyCooler.add(new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.5, 1.1), blueMetal).translateY(0.25));
+    [0.72, 1.28, 1.82].forEach(sy => {
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.06, 0.85), whiteMat);
+      sh.position.set(0, sy, 0);
+      dairyCooler.add(sh);
+    });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.32, roughness: 0.1 });
+    [-3.75, 3.75].forEach(gx => {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 1.05), glassMat);
+      side.position.set(gx, 1.35, 0);
+      dairyCooler.add(side);
+    });
+    addCollider(-4.0, -8.9, 7.7, 1.3);
+
+    // 3) Meat Deli Counter (Back-Right, x = 4.2, z = -8.7) + Freezer Chest (x = 4.2, z = -4.2)
+    const meatCounter = new THREE.Group();
+    meatCounter.position.set(4.2, 0, -8.7);
+    scene.add(meatCounter);
+    meatCounter.add(new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.95, 1.2), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.4 })).translateY(0.475));
+    meatCounter.add(new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.08, 1.05), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6, roughness: 0.3 })).translateY(0.98));
+    const meatGlass = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.72, 0.05), glassMat);
+    meatGlass.position.set(0, 1.35, 0.5);
+    meatGlass.rotation.x = -0.22;
+    meatCounter.add(meatGlass);
+    addCollider(4.2, -8.7, 6.3, 1.4);
+
+    // Freezer Chest for Frozen Foods
+    const freezer = new THREE.Group();
+    freezer.position.set(4.2, 0, -4.2);
+    scene.add(freezer);
+    freezer.add(new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.85, 1.35), whiteMat).translateY(0.425));
+    freezer.add(new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.06, 1.15), new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 0.25 })).translateY(0.86));
+    addCollider(4.2, -4.2, 4.5, 1.5);
+
+    // 4) Fish Ice Counter (Right, x = 10.5, z = -3.5)
+    const fishCounter = new THREE.Group();
+    fishCounter.position.set(10.5, 0, -3.5);
+    fishCounter.rotation.y = -Math.PI / 2;
+    scene.add(fishCounter);
+    fishCounter.add(new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.95, 1.2), new THREE.MeshStandardMaterial({ color: 0x0e7490, roughness: 0.4 })).translateY(0.475));
+    fishCounter.add(new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.1, 1.05), new THREE.MeshStandardMaterial({ map: makeIceTex(), roughness: 0.25 })).translateY(0.98));
+    const fishGlass = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.68, 0.05), glassMat);
+    fishGlass.position.set(0, 1.32, 0.5);
+    fishGlass.rotation.x = -0.2;
+    fishCounter.add(fishGlass);
+    addCollider(10.5, -3.5, 1.4, 5.3);
+
+    // 5) Grocery Gondola (Center-Left, x = -3.2, z = -0.8)
+    const gondola = new THREE.Group();
+    gondola.position.set(-3.2, 0, -0.8);
+    scene.add(gondola);
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.3, roughness: 0.4 });
+    gondola.add(new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.2, 0.14), steelMat).translateY(1.1));
+    [0.55, 1.15, 1.75].forEach(sy => {
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(5.3, 0.06, 1.1), steelMat);
+      sh.position.set(0, sy, 0);
+      gondola.add(sh);
+    });
+    addCollider(-3.2, -0.8, 5.5, 1.3);
+
+    // 6) Drinks Cooler (Right-Front, x = 10.5, z = 3.2)
+    const drinksRack = new THREE.Group();
+    drinksRack.position.set(10.5, 0, 3.2);
+    drinksRack.rotation.y = -Math.PI / 2;
+    scene.add(drinksRack);
+    drinksRack.add(new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.4, 0.2), new THREE.MeshStandardMaterial({ color: 0x4c1d95 })).translateY(1.2).translateZ(-0.45));
+    [0.6, 1.25, 1.9].forEach(sy => {
+      drinksRack.add(new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.06, 0.85), whiteMat).translateY(sy));
+    });
+    addCollider(10.5, 3.2, 1.2, 4.9);
+
+    // 7) 2 Checkout Counters (Front-Left: x = -6.0, z = 5.2 and x = -1.8, z = 5.2)
+    function buildCheckout(x, z, num) {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      scene.add(g);
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.92, 2.8), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45 }));
+      body.position.y = 0.46;
+      body.userData = { type: 'cashier', label: `Касса №${num} — Пробить корзину` };
+      g.add(body);
+      interactables.push(body);
+
+      const beltTex = makeBeltTex();
+      beltTextures.push(beltTex);
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 1.6), new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.8 }));
+      belt.position.set(0.18, 0.94, 0.45);
+      belt.userData = { type: 'cashier', label: `Касса №${num} — Пробить корзину` };
+      g.add(belt);
+      interactables.push(belt);
+
+      // Divider bar
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.05, 0.06), new THREE.MeshStandardMaterial({ color: 0xfacc15 })).translateX(0.18).translateY(0.98).translateZ(0.2));
+
+      // Glowing red scanner
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.24), new THREE.MeshBasicMaterial({ color: 0xef4444 })).translateX(0.18).translateY(0.95).translateZ(-0.5));
+
+      // POS Monitor
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.35, 8), new THREE.MeshStandardMaterial({ color: 0x1e293b })).translateX(-0.3).translateY(1.1).translateZ(-0.5));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.05), new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x0284c7, emissiveIntensity: 0.35 })).translateX(-0.3).translateY(1.32).translateZ(-0.5));
+
+      // Payment terminal
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.2), new THREE.MeshStandardMaterial({ color: 0x334155 })).translateX(0.42).translateY(0.98).translateZ(-0.75));
+
+      addCollider(x, z, 1.3, 2.9);
+      return g;
+    }
+
+    buildCheckout(-6.0, 5.2, 1);
+    buildCheckout(-1.8, 5.2, 2);
+
+    // =========================================================================
+    // 6. PROCEDURAL 3D PEOPLE (2 CASHIERS + 6 ANIMATED SHOPPERS)
+    // =========================================================================
+    function createPerson(opts) {
+      const g = new THREE.Group();
+      const skin = opts.skin || '#f2ccb0';
+
+      // Legs
+      const legMat = new THREE.MeshStandardMaterial({ color: opts.pants || 0x1e293b, roughness: 0.7 });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x111827 });
+      const legL = new THREE.Group(); legL.position.set(-0.12, 0.78, 0);
+      const legR = new THREE.Group(); legR.position.set(0.12, 0.78, 0);
+      [legL, legR].forEach(lg => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.72, 10), legMat);
+        m.position.y = -0.36;
+        lg.add(m);
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.24), shoeMat);
+        shoe.position.set(0, -0.73, 0.04);
+        lg.add(shoe);
+        g.add(lg);
+      });
+
+      // Torso
+      const shirtMat = new THREE.MeshStandardMaterial({ color: opts.shirt || 0x0284c7, roughness: 0.6 });
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.19, 0.62, 14), shirtMat);
+      torso.position.y = 1.09;
+      torso.castShadow = true;
+      g.add(torso);
+
+      // Cashier Apron
+      if (opts.apron) {
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.56, 0.06), new THREE.MeshStandardMaterial({ color: 0x15803d }));
+        apron.position.set(0, 1.0, 0.18);
+        g.add(apron);
+      }
+
+      // Arms
+      const armL = new THREE.Group(); armL.position.set(-0.27, 1.34, 0);
+      const armR = new THREE.Group(); armR.position.set(0.27, 1.34, 0);
+      [armL, armR].forEach(ar => {
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.52, 10), shirtMat);
+        sleeve.position.y = -0.26;
+        ar.add(sleeve);
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), new THREE.MeshStandardMaterial({ color: skin }));
+        hand.position.y = -0.54;
+        ar.add(hand);
+        g.add(ar);
+      });
+
+      // Neck & Head
+      const headGroup = new THREE.Group();
+      headGroup.position.y = 1.56;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 14), new THREE.MeshStandardMaterial({ map: makeFaceTex(skin, true), roughness: 0.55 }));
+      head.rotation.y = -Math.PI / 2;
+      headGroup.add(head);
+
+      // Hair
+      const hair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.182, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        new THREE.MeshStandardMaterial({ color: opts.hair || 0x3b281c, roughness: 0.8 })
+      );
+      hair.position.y = 0.02;
+      headGroup.add(hair);
+      g.add(headGroup);
+
+      // Optional Shopping Cart
+      if (opts.cart) {
+        const cart = new THREE.Group();
+        cart.position.set(0, 0, 0.72);
+        const wireMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3, wireframe: true });
+        cart.add(new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.68), wireMat).translateY(0.68));
+        cart.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.54, 8), new THREE.MeshStandardMaterial({ color: 0xef4444 })).rotateZ(Math.PI / 2).translateY(-0.0).translateX(0.92).translateZ(-0.34));
+        g.add(cart);
+        armL.rotation.x = -0.85;
+        armR.rotation.x = -0.85;
+      } else if (opts.basket) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.22), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+        b.position.set(0, -0.62, 0);
+        armR.add(b);
+      }
+
+      g.userData = { legL, legR, armL, armR, headGroup, hasCart: !!opts.cart };
+      scene.add(g);
+      return g;
+    }
+
+    // 2 Cashiers
+    const cashiers = [
+      createPerson({ shirt: 0x22c55e, apron: true, hair: 0x451a03, skin: '#f5d0b5' }),
+      createPerson({ shirt: 0x22c55e, apron: true, hair: 0x1e293b, skin: '#ecc2a4' })
+    ];
+    cashiers[0].position.set(-7.1, 0, 5.0);
+    cashiers[0].rotation.y = Math.PI / 2;
+    cashiers[1].position.set(-2.9, 0, 5.0);
+    cashiers[1].rotation.y = Math.PI / 2;
+    cashiers.forEach((c, idx) => {
+      c.traverse(m => {
+        if (m.isMesh) {
+          m.userData = { type: 'cashier', label: `Кассир №${idx + 1} — Пробить корзину` };
+          interactables.push(m);
+        }
+      });
+    });
+
+    // 6 Animated Shoppers with Waypoints
+    const shoppers = [
+      { mesh: createPerson({ shirt: 0x3b82f6, pants: 0x1e293b, hair: 0x78350f, cart: true }), pts: [[-7.2, -5.5], [-7.2, 1.5], [1.2, 1.5], [1.2, -5.5]], idx: 0, wait: 0, speed: 1.45 },
+      { mesh: createPerson({ shirt: 0xec4899, pants: 0x334155, hair: 0x1c1917, basket: true }), pts: [[7.4, -5.8], [7.4, 2.5], [1.5, 2.5], [1.5, -1.5]], idx: 0, wait: 0, speed: 1.3 },
+      { mesh: createPerson({ shirt: 0xf59e0b, pants: 0x0f172a, hair: 0x451a03, cart: true }), pts: [[-0.5, -6.2], [-0.5, 2.8], [7.0, 2.8], [7.0, -6.2]], idx: 0, wait: 0, speed: 1.25 },
+      { mesh: createPerson({ shirt: 0x8b5cf6, pants: 0x1e293b, hair: 0xd97706, basket: true }), pts: [[-8.2, 2.2], [-8.2, -6.0], [-1.0, -6.0], [-1.0, 2.2]], idx: 0, wait: 0, speed: 1.5 },
+      { mesh: createPerson({ shirt: 0x14b8a6, pants: 0x475569, hair: 0x27272a, cart: true }), pts: [[1.2, 5.0], [6.8, 5.0], [6.8, -0.5], [1.2, -0.5]], idx: 0, wait: 0, speed: 1.35 },
+      { mesh: createPerson({ shirt: 0xef4444, pants: 0x1f2937, hair: 0x57534e }), pts: [[-0.2, 6.2], [5.5, 6.2], [5.5, 1.8], [-0.2, 1.8]], idx: 0, wait: 0, speed: 1.4 }
+    ];
+    shoppers.forEach(s => s.mesh.position.set(s.pts[0][0], 0, s.pts[0][1]));
+
+    // =========================================================================
+    // 7. PLACE ALL 40 3D PRODUCTS ON SHELVES
+    // =========================================================================
+    const productMeshes = [];
+
+    function createProductMesh(prod) {
+      const labelTex = makeProdLabelTex(prod);
+      const mat = new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.45 });
+      const solidMat = new THREE.MeshStandardMaterial({ color: prod.col, roughness: 0.55 });
+      const g = new THREE.Group();
+
+      let main;
+      if (prod.shape === 'loaf') {
+        main = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.18), solidMat);
+      } else if (prod.shape === 'ring') {
+        main = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.05, 10, 18), solidMat);
+        main.rotation.x = Math.PI / 2;
+      } else if (prod.shape === 'pastry') {
+        main = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.12, 3), solidMat);
+      } else if (prod.shape === 'bottle' || prod.shape === 'bottle_big') {
+        const h = prod.shape === 'bottle_big' ? 0.36 : 0.28;
+        const r = prod.shape === 'bottle_big' ? 0.065 : 0.055;
+        main = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 14), mat);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.5, r * 0.5, 0.05, 10), new THREE.MeshStandardMaterial({ color: prod.cap || 0x2563eb }));
+        cap.position.y = h / 2 + 0.025;
+        g.add(cap);
+      } else if (prod.shape === 'cup') {
+        main = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.05, 0.14, 14), mat);
+      } else if (prod.shape === 'cheese') {
+        main = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 3), solidMat);
+      } else if (prod.shape === 'carton') {
+        main = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 0.16), mat);
+      } else if (prod.shape === 'tray' || prod.shape === 'steak') {
+        main = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.2), mat);
+      } else if (prod.shape === 'sausage') {
+        main = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.34, 12), mat);
+        main.rotation.z = Math.PI / 2;
+      } else if (prod.shape === 'can_flat' || prod.shape === 'jar') {
+        main = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 14), mat);
+      } else if (prod.shape === 'can_tall') {
+        main = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 14), mat);
+      } else if (prod.shape === 'juice' || prod.shape === 'pasta_box' || prod.shape === 'pack_tall') {
+        main = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.3, 0.1), mat);
+      } else if (prod.shape === 'noodle') {
+        main = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, 0.16), mat);
+      } else {
+        main = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.16), mat);
+      }
+
+      g.add(main);
+      g.traverse(child => {
+        if (child.isMesh) {
+          child.castShadow = true;
+          child.userData = { type: 'product', prod };
+          interactables.push(child);
+        }
+      });
+      scene.add(g);
+      productMeshes.push(g);
+      return g;
+    }
+
+    // Group products by department and place neatly on shelves
+    const byDept = {};
+    PRODUCTS.forEach(p => { (byDept[p.dept] = byDept[p.dept] || []).push(p); });
+
+    // Bread (6 items on 2 shelves)
+    byDept.bread.forEach((p, i) => {
+      const m = createProductMesh(p);
+      const row = Math.floor(i / 3), col = i % 3;
+      m.position.set(-10.35, 0.85 + row * 0.64, -5.2 + col * 1.65);
+      m.rotation.y = Math.PI / 2;
+    });
+
+    // Dairy (12 items on 3 shelves)
+    byDept.dairy.forEach((p, i) => {
+      const m = createProductMesh(p);
+      const row = Math.floor(i / 4), col = i % 4;
+      m.position.set(-6.6 + col * 1.75, 0.92 + row * 0.55, -8.65);
+    });
+
+    // Meat (first 6 on deli counter, last 3 in freezer chest)
+    byDept.meat.forEach((p, i) => {
+      const m = createProductMesh(p);
+      if (i < 6) {
+        m.position.set(1.7 + i * 1.0, 1.08, -8.55);
+      } else {
+        const fi = i - 6;
+        m.position.set(2.9 + fi * 1.3, 0.98, -4.2);
+      }
+    });
+
+    // Fish (4 items on ice counter)
+    byDept.fish.forEach((p, i) => {
+      const m = createProductMesh(p);
+      m.position.set(10.35, 1.1, -5.2 + i * 1.15);
+      m.rotation.y = -Math.PI / 2;
+    });
+
+    // Grocery (5 items on gondola front)
+    byDept.grocery.forEach((p, i) => {
+      const m = createProductMesh(p);
+      const row = Math.floor(i / 3), col = i % 3;
+      m.position.set(-4.8 + col * 1.6, 1.34 + row * 0.6, -0.42);
+    });
+
+    // Drinks (4 items on drinks rack)
+    byDept.drinks.forEach((p, i) => {
+      const m = createProductMesh(p);
+      m.position.set(10.35, 1.44, 1.6 + i * 1.05);
+      m.rotation.y = -Math.PI / 2;
+    });
+
+    // =========================================================================
+    // 8. FIRST-PERSON 3D BASKET IN HAND
+    // =========================================================================
+    const fpBasket = new THREE.Group();
+    fpBasket.position.set(0.45, -0.38, -0.74);
+    camera.add(fpBasket);
+
+    const bBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.18, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.5 })
+    );
+    fpBasket.add(bBody);
+    const bRim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.03, 0.26),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a })
+    );
+    bRim.position.y = 0.095;
+    fpBasket.add(bRim);
+
+    const basketItemsGroup = new THREE.Group();
+    fpBasket.add(basketItemsGroup);
+
+    function syncFpBasket() {
+      while (basketItemsGroup.children.length > 0) basketItemsGroup.remove(basketItemsGroup.children[0]);
+      state.basket.slice(0, 12).forEach((p, idx) => {
+        const mini = new THREE.Mesh(
+          new THREE.BoxGeometry(0.06, 0.07, 0.06),
+          new THREE.MeshStandardMaterial({ color: p.col })
+        );
+        mini.position.set(-0.1 + (idx % 4) * 0.068, 0.08 + Math.floor(idx / 4) * 0.045, -0.05 + (idx % 2) * 0.09);
+        basketItemsGroup.add(mini);
+      });
+    }
+
+    // =========================================================================
+    // 9. CONTROLS, COLLISIONS & RAYCASTING
+    // =========================================================================
+    let yaw = 0, pitch = 0;
+    const keys = {};
+    const raycaster = new THREE.Raycaster();
+    let hoveredObj = null;
+
+    function requestLock() {
+      if (renderer.domElement.requestPointerLock) {
+        try { renderer.domElement.requestPointerLock(); } catch (e) {}
+      }
+    }
+
+    document.addEventListener('pointerlockchange', () => {
+      state.pointerLocked = (document.pointerLockElement === renderer.domElement);
+      document.getElementById('hud-lock').textContent = state.pointerLocked
+        ? 'Обзор активен (ESC — курсор)'
+        : 'ЛКМ/ПКМ — обзор';
+    });
+
+    document.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (e.code === 'KeyE' && !state.modalOpen) handleInteract();
+      else if (e.code === 'KeyB') toggleModal('modal-basket');
+      else if (e.code === 'KeyH') toggleModal('modal-guide');
+      else if (e.code === 'Escape' && state.modalOpen) {
+        if (!document.getElementById('modal-start').classList.contains('open')) closeAllModals();
+      }
+    });
+    document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    renderer.domElement.addEventListener('mousedown', e => {
+      initAudio();
+      if (state.modalOpen) return;
+      if (e.button === 2) {
+        state.dragging = true;
+      } else if (e.button === 0) {
+        if (hoveredObj) handleInteract();
+        else if (!state.pointerLocked) {
+          state.dragging = true;
+          requestLock();
+        }
+      }
+    });
+    window.addEventListener('mouseup', () => { state.dragging = false; });
+    window.addEventListener('contextmenu', e => e.preventDefault());
+
+    window.addEventListener('mousemove', e => {
+      if (state.modalOpen) return;
+      if (state.pointerLocked || state.dragging) {
+        yaw -= e.movementX * 0.0024;
+        pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.0024));
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      }
+    });
+
+    function checkCollision(nx, nz) {
+      if (nx < -STORE_W / 2 + 0.55 || nx > STORE_W / 2 - 0.55) return true;
+      if (nz < -STORE_D / 2 + 0.55 || nz > STORE_D / 2 - 0.55) return true;
+      for (const c of colliders) {
+        if (nx > c.minX && nx < c.maxX && nz > c.minZ && nz < c.maxZ) return true;
+      }
+      return false;
+    }
+
+    function updateRaycast() {
+      if (hoveredObj && hoveredObj.material && hoveredObj.material.emissive) {
+        hoveredObj.material.emissive.setHex(0x000000);
+      }
+      hoveredObj = null;
+
+      if (state.modalOpen) {
+        document.getElementById('crosshair').classList.remove('active');
+        document.getElementById('hover-tip').classList.remove('visible');
+        return;
+      }
+
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hits = raycaster.intersectObjects(interactables, false);
+      if (hits.length > 0 && hits[0].distance < 4.2) {
+        hoveredObj = hits[0].object;
+        if (hoveredObj.material && hoveredObj.material.emissive) {
+          hoveredObj.material.emissive.setHex(0x224422);
+        }
+        const ud = hoveredObj.userData;
+        document.getElementById('crosshair').classList.add('active');
+        document.getElementById('hover-text').textContent = ud.type === 'product'
+          ? `${ud.prod.name} — ${ud.prod.price} ₽`
+          : ud.label;
+        document.getElementById('hover-tip').classList.add('visible');
+      } else {
+        document.getElementById('crosshair').classList.remove('active');
+        document.getElementById('hover-tip').classList.remove('visible');
+      }
+    }
+
+    function handleInteract() {
+      if (!hoveredObj) return;
+      const ud = hoveredObj.userData;
+      if (ud.type === 'product') openProductModal(ud.prod);
+      else if (ud.type === 'cashier') openCheckout();
+    }
+
+    // =========================================================================
+    // 10. UI, MODALS, BASKET & CHECKOUT EVALUATION
+    // =========================================================================
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+    }
+
+    function openModal(id) {
+      closeAllModals(false);
+      document.getElementById(id).classList.add('open');
+      state.modalOpen = true;
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+
+    function closeAllModals(relock = false) {
+      document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open'));
+      state.modalOpen = false;
+      if (relock) requestLock();
+    }
+
+    function toggleModal(id) {
+      if (document.getElementById(id).classList.contains('open')) closeAllModals(false);
+      else {
+        if (id === 'modal-basket') renderBasketModal();
+        openModal(id);
+      }
+    }
+
+    function updateHUD() {
+      const m = MISSIONS[state.missionIdx];
+      const total = state.basket.reduce((s, p) => s + p.price, 0);
+      document.getElementById('hud-badge').textContent = m.badge;
+      document.getElementById('hud-title').textContent = m.title;
+      document.getElementById('hud-desc').textContent = m.desc;
+      document.getElementById('hud-count').textContent = `${state.basket.length} шт.`;
+      document.getElementById('hud-budget-text').textContent = `${total} ₽ / ${m.budget} ₽`;
+
+      const pct = Math.min(100, (total / m.budget) * 100);
+      const bar = document.getElementById('hud-budget-bar');
+      bar.style.width = `${pct}%`;
+      bar.style.background = total > m.budget
+        ? 'linear-gradient(90deg, #dc2626, #f87171)'
+        : 'linear-gradient(90deg, #16a34a, #4ade80)';
+      syncFpBasket();
+    }
+
+    function openProductModal(prod) {
+      state.inspectedProd = prod;
+      document.getElementById('prod-dept').textContent = DEPTS[prod.dept].name;
+      document.getElementById('prod-name').textContent = prod.name;
+      document.getElementById('prod-weight').textContent = `Масса нетто: ${prod.wText}`;
+      document.getElementById('prod-price').textContent = `${prod.price} ₽`;
+      document.getElementById('prod-p').textContent = `${prod.p} г`;
+      document.getElementById('prod-f').textContent = `${prod.f} г`;
+      document.getElementById('prod-c').textContent = `${prod.c} г`;
+      document.getElementById('prod-k').textContent = `${prod.kcal}`;
+      document.getElementById('prod-ing').textContent = prod.ing;
+      document.getElementById('prod-store').textContent = prod.store;
+
+      const inBasket = state.basket.some(x => x.id === prod.id);
+      document.getElementById('btn-prod-remove').style.display = inBasket ? 'inline-block' : 'none';
+      openModal('modal-product');
+    }
+
+    function renderBasketModal() {
+      const m = MISSIONS[state.missionIdx];
+      const total = state.basket.reduce((s, p) => s + p.price, 0);
+      document.getElementById('basket-summary').innerHTML = `Товаров: <b>${state.basket.length}</b> • Сумма: <b style="color:${total > m.budget ? '#f87171' : '#4ade80'}">${total} ₽</b> (лимит ${m.budget} ₽)`;
+      const list = document.getElementById('basket-list');
+      if (state.basket.length === 0) {
+        list.innerHTML = '<div style="color:#94a3b8;font-size:13px;">Корзина пуста. Подойдите к полкам и выберите продукты.</div>';
+        return;
+      }
+      list.innerHTML = '';
+      state.basket.forEach((p, idx) => {
+        const row = document.createElement('div');
+        row.className = 'list-row';
+        row.innerHTML = `<div><b>${p.name}</b> <span style="color:#94a3b8;">(${p.wText})</span></div><div style="display:flex;align-items:center;gap:10px;"><b>${p.price} ₽</b><button class="btn btn-danger" style="padding:4px 8px;font-size:11px;">✕</button></div>`;
+        row.querySelector('button').onclick = () => {
+          playSound('remove');
+          state.basket.splice(idx, 1);
+          updateHUD();
+          renderBasketModal();
+        };
+        list.appendChild(row);
+      });
+    }
+
+    function openCheckout() {
+      if (state.basket.length === 0) {
+        showToast('Корзина пуста! Сначала возьмите продукты с полок.');
+        return;
+      }
+      playSound('beep');
+
+      const m = MISSIONS[state.missionIdx];
+      const total = state.basket.reduce((s, p) => s + p.price, 0);
+      const depts = new Set(state.basket.map(p => p.dept));
+      const fails = [];
+
+      if (m.id !== 4 && total > m.budget) fails.push(`Превышен бюджет: ${total} ₽ вместо ${m.budget} ₽.`);
+
+      const hasZmzh = state.basket.some(p => p.flags.zmzh);
+      const hasE621 = state.basket.some(p => p.flags.e621);
+      const hasNitrite = state.basket.some(p => p.flags.nitrite);
+      const hasBadDye = state.basket.some(p => p.flags.badDye);
+      const hasEnergy = state.basket.some(p => p.flags.energy);
+      const hasImit = state.basket.some(p => p.flags.imitation);
+      const hasFast = state.basket.some(p => p.flags.fastfood);
+      const hasSoda = state.basket.some(p => p.flags.soda);
+      const hasDairy = state.basket.some(p => p.flags.dairy);
+
+      if (m.id === 0) {
+        if (depts.size < 5) fails.push(`Выбрано только ${depts.size} отделов (нужно минимум 5).`);
+        if (hasZmzh) fails.push('В корзине есть продукт с ЗМЖ.');
+        if (hasEnergy) fails.push('Энергетики запрещены подросткам!');
+        if (hasImit) fails.push('В корзине есть имитированная икра.');
+      } else if (m.id === 1) {
+        if (state.basket.length < 6) fails.push(`Нужно минимум 6 товаров (сейчас ${state.basket.length}).`);
+        if (hasZmzh || hasE621 || hasNitrite || hasBadDye) fails.push('Обнаружены нежелательные добавки (ЗМЖ / Е621 / нитрит натрия / красители Е110, Е124).');
+      } else if (m.id === 2) {
+        const hp = state.basket.filter(p => p.flags.highProtein).length;
+        if (hp < 5) fails.push(`Нужно минимум 5 полезных белковых/крупяных позиций (сейчас ${hp}).`);
+        if (hasFast || hasSoda || hasEnergy) fails.push('В корзине есть фастфуд, газировка или энергетик.');
+      } else if (m.id === 3) {
+        if (state.basket.length < 5) fails.push(`Нужно минимум 5 товаров (сейчас ${state.basket.length}).`);
+        if (hasDairy) fails.push('В корзине есть обычные молочные продукты с лактозой!');
+        if (!state.basket.some(p => p.flags.lactoseFree)) fails.push('Добавьте безлактозный или растительный йогурт.');
+      }
+
+      const passed = (m.id === 4) || fails.length === 0;
+      const stars = passed ? (hasFast || hasE621 ? 2 : 3) : (fails.length === 1 ? 1 : 0);
+      const points = passed ? stars * 150 + Math.max(0, Math.round((m.budget - total) * 0.2)) : 50;
+
+      if (passed) playSound('win'); else playSound('fail');
+
+      document.getElementById('rec-status').textContent = m.id === 4 ? 'Экспертиза свободной корзины' : (passed ? '✅ Миссия успешно выполнена!' : '❌ Есть замечания по миссии');
+      document.getElementById('rec-status').style.color = passed ? '#4ade80' : '#f87171';
+      document.getElementById('rec-total').textContent = `Итого: ${total} ₽ (${state.basket.length} товаров)`;
+      document.getElementById('rec-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+      document.getElementById('rec-points').textContent = `+${points} баллов`;
+
+      document.getElementById('rec-reasons').innerHTML = fails.length
+        ? `<div class="receipt-item bad"><b>Замечания:</b> ${fails.join(' ')}</div>`
+        : `<div class="receipt-item"><b>Отлично!</b> Все условия миссии соблюдены.</div>`;
+
+      // Total BJU across basket
+      let sumP = 0, sumF = 0, sumC = 0, sumK = 0;
+      state.basket.forEach(p => {
+        const k = p.weight / 100;
+        sumP += p.p * k; sumF += p.f * k; sumC += p.c * k; sumK += p.kcal * k;
+      });
+      document.getElementById('rec-bju-compare').innerHTML = `
+        <b>В вашей корзине (суммарно):</b> ${Math.round(sumK)} ккал • Б ${Math.round(sumP)} г • Ж ${Math.round(sumF)} г • У ${Math.round(sumC)} г.<br>
+        <b>Норма юноши 15–17 лет:</b> 2900 ккал • Б 87 г • Ж 97 г • У 421 г.<br>
+        <b>Норма девушки 15–17 лет:</b> 2500 ккал • Б 75 г • Ж 83 г • У 363 г.
+      `;
+
+      const itemsEl = document.getElementById('rec-items');
+      itemsEl.innerHTML = '';
+      state.basket.forEach(p => {
+        const issues = [];
+        if (p.flags.zmzh) issues.push('ЗМЖ (пальмовое/модифицированное масло)');
+        if (p.flags.e621) issues.push('усилитель вкуса Е621');
+        if (p.flags.nitrite) issues.push('нитрит натрия');
+        if (p.flags.badDye) issues.push('синтетические красители');
+        if (p.flags.energy) issues.push('кофеин + таурин (вредно подросткам)');
+        if (p.flags.fastfood && issues.length === 0) issues.push('избыток жиров/сахара');
+
+        const cls = issues.length ? 'bad' : 'good';
+        const note = issues.length
+          ? `<span style="color:#f87171;">⚠ Внимание: ${issues.join(', ')}.</span>`
+          : `<span style="color:#4ade80;">✓ Хороший чистый состав.</span>`;
+        itemsEl.innerHTML += `<div class="receipt-item ${cls}"><b>${p.name}</b> — ${p.price} ₽<br>${note}</div>`;
+      });
+
+      document.getElementById('btn-rec-next').style.display = state.missionIdx < MISSIONS.length - 1 ? 'inline-block' : 'none';
+      openModal('modal-receipt');
+    }
+
+    // =========================================================================
+    // 11. MINIMAP 2D CANVAS
+    // =========================================================================
+    const mmCanvas = document.getElementById('minimap');
+    const mmCtx = mmCanvas.getContext('2d');
+
+    function drawMinimap() {
+      const w = mmCanvas.width, h = mmCanvas.height;
+      mmCtx.clearRect(0, 0, w, h);
+      mmCtx.fillStyle = '#0f172a';
+      mmCtx.fillRect(0, 0, w, h);
+
+      const sx = x => ((x + STORE_W / 2) / STORE_W) * w;
+      const sz = z => ((z + STORE_D / 2) / STORE_D) * h;
+
+      // Draw fixtures
+      const rects = [
+        [-10.5, -3.5, 1.1, 5.7, '#d97706'],
+        [-4.0, -8.9, 7.6, 1.3, '#0284c7'],
+        [4.2, -8.7, 6.2, 1.4, '#dc2626'],
+        [4.2, -4.2, 4.4, 1.4, '#38bdf8'],
+        [10.5, -3.5, 1.4, 5.3, '#0891b2'],
+        [-3.2, -0.8, 5.4, 1.2, '#65a30d'],
+        [10.5, 3.2, 1.2, 4.8, '#7c3aed'],
+        [-6.0, 5.2, 1.3, 2.8, '#16a34a'],
+        [-1.8, 5.2, 1.3, 2.8, '#16a34a']
+      ];
+      rects.forEach(([x, z, rw, rd, col]) => {
+        mmCtx.fillStyle = col;
+        mmCtx.fillRect(sx(x - rw / 2), sz(z - rd / 2), (rw / STORE_W) * w, (rd / STORE_D) * h);
+      });
+
+      // Player dot & view cone
+      const px = sx(camera.position.x), pz = sz(camera.position.z);
+      mmCtx.fillStyle = 'rgba(74, 222, 128, 0.25)';
+      mmCtx.beginPath();
+      mmCtx.moveTo(px, pz);
+      const dir = -yaw - Math.PI / 2;
+      mmCtx.arc(px, pz, 20, dir - 0.45, dir + 0.45);
+      mmCtx.closePath();
+      mmCtx.fill();
+
+      mmCtx.fillStyle = '#4ade80';
+      mmCtx.beginPath();
+      mmCtx.arc(px, pz, 4, 0, Math.PI * 2);
+      mmCtx.fill();
+    }
+
+    // =========================================================================
+    // 12. BUTTON BINDINGS & MISSION SELECTOR
+    // =========================================================================
+    function renderMissionGrid() {
+      const g = document.getElementById('mission-grid');
+      g.innerHTML = '';
+      MISSIONS.forEach((m, i) => {
+        const b = document.createElement('button');
+        b.className = 'm-opt' + (state.missionIdx === i ? ' active' : '');
+        b.innerHTML = `<h4>${m.title}</h4><p>${m.desc}</p>`;
+        b.onclick = () => {
+          state.missionIdx = i;
+          state.basket = [];
+          renderMissionGrid();
+          updateHUD();
+        };
+        g.appendChild(b);
+      });
+    }
+    renderMissionGrid();
+    updateHUD();
+
+    document.getElementById('btn-enter-store').onclick = () => { initAudio(); closeAllModals(true); };
+    document.getElementById('btn-start-guide').onclick = () => openModal('modal-guide');
+    document.getElementById('btn-missions').onclick = () => { renderMissionGrid(); openModal('modal-start'); };
+    document.getElementById('btn-guide').onclick = () => openModal('modal-guide');
+    document.getElementById('btn-close-guide').onclick = () => closeAllModals(false);
+    document.getElementById('btn-close-guide-2').onclick = () => closeAllModals(false);
+    document.getElementById('btn-close-prod').onclick = () => closeAllModals(false);
+    document.getElementById('btn-close-basket').onclick = () => closeAllModals(false);
+    document.getElementById('btn-close-receipt').onclick = () => closeAllModals(false);
+    document.getElementById('btn-basket').onclick = () => { renderBasketModal(); openModal('modal-basket'); };
+
+    document.getElementById('btn-prod-add').onclick = () => {
+      if (!state.inspectedProd) return;
+      playSound('pick');
+      state.basket.push(state.inspectedProd);
+      updateHUD();
+      closeAllModals(false);
+      showToast(`Добавлено в корзину: ${state.inspectedProd.name}`);
+    };
+
+    document.getElementById('btn-prod-remove').onclick = () => {
+      if (!state.inspectedProd) return;
+      const idx = state.basket.findIndex(x => x.id === state.inspectedProd.id);
+      if (idx >= 0) {
+        playSound('remove');
+        state.basket.splice(idx, 1);
+        updateHUD();
+        showToast(`Убрано из корзины: ${state.inspectedProd.name}`);
+      }
+      closeAllModals(false);
+    };
+
+    document.getElementById('btn-clear-basket').onclick = () => {
+      playSound('remove');
+      state.basket = [];
+      updateHUD();
+      renderBasketModal();
+    };
+
+    document.getElementById('btn-go-cashier').onclick = () => {
+      closeAllModals(false);
+      const [tx, tz, tyaw] = DEPTS.cashier.tp;
+      camera.position.set(tx, 1.65, tz);
+      yaw = tyaw; pitch = 0;
+      camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      showToast('Вы у кассы! Наведите прицел на кассира и нажмите E или ЛКМ.');
+    };
+
+    document.getElementById('btn-rec-retry').onclick = () => closeAllModals(false);
+    document.getElementById('btn-rec-next').onclick = () => {
+      if (state.missionIdx < MISSIONS.length - 1) state.missionIdx++;
+      state.basket = [];
+      updateHUD();
+      closeAllModals(true);
+    };
+
+    document.getElementById('btn-sound').onclick = (e) => {
+      state.soundOn = !state.soundOn;
+      e.target.textContent = state.soundOn ? '🔊 Звук' : '🔇 Без звука';
+    };
+
+    document.querySelectorAll('.tp-btn').forEach(btn => {
+      btn.onclick = () => {
+        const [tx, tz, tyaw] = DEPTS[btn.dataset.tp].tp;
+        camera.position.set(tx, 1.65, tz);
+        yaw = tyaw; pitch = 0;
+        camera.rotation.set(pitch, yaw, 0, 'YXZ');
+        showToast(`Отдел: ${DEPTS[btn.dataset.tp].name}`);
+      };
+    });
+
+    // =========================================================================
+    // 13. MAIN 60 FPS ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    let stepTimer = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+
+      // Player Movement & Keyboard Turn
+      if (!state.modalOpen) {
+        if (keys['KeyQ']) { yaw += 2.0 * dt; camera.rotation.set(pitch, yaw, 0, 'YXZ'); }
+        if (keys['KeyE'] && !hoveredObj) {} // E reserved for interact
+
+        const speed = 4.5 * dt;
+        const fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const move = new THREE.Vector3();
+
+        if (keys['KeyW'] || keys['ArrowUp']) move.add(fwd);
+        if (keys['KeyS'] || keys['ArrowDown']) move.sub(fwd);
+        if (keys['KeyD'] || keys['ArrowRight']) move.add(right);
+        if (keys['KeyA'] || keys['ArrowLeft']) move.sub(right);
+
+        if (move.lengthSq() > 0) {
+          move.normalize().multiplyScalar(speed);
+          const nx = camera.position.x + move.x;
+          const nz = camera.position.z + move.z;
+          if (!checkCollision(nx, camera.position.z)) camera.position.x = nx;
+          if (!checkCollision(camera.position.x, nz)) camera.position.z = nz;
+          camera.position.y = 1.65 + Math.sin(t * 11) * 0.028;
+          fpBasket.position.y = -0.38 + Math.sin(t * 11) * 0.015;
+          stepTimer += dt;
+          if (stepTimer > 0.42) { stepTimer = 0; playSound('step'); }
+        } else {
+          camera.position.y += (1.65 - camera.position.y) * 0.15;
+          fpBasket.position.y += (-0.38 - fpBasket.position.y) * 0.15;
+        }
+      }
+
+      // Conveyor belts scroll
+      beltTextures.forEach(bt => { bt.offset.y -= dt * 0.45; });
+
+      // Animate Cashiers (breathing + look toward player if close)
+      cashiers.forEach((c, idx) => {
+        c.position.y = Math.sin(t * 2.2 + idx) * 0.012;
+        const dist = c.position.distanceTo(camera.position);
+        if (dist < 4.5) {
+          c.userData.armR.rotation.x = -0.5 + Math.sin(t * 5) * 0.25;
+        } else {
+          c.userData.armR.rotation.x *= 0.9;
+        }
+      });
+
+      // Animate Shoppers walking along waypoints
+      shoppers.forEach((s, idx) => {
+        if (s.wait > 0) {
+          s.wait -= dt;
+          s.mesh.userData.legL.rotation.x *= 0.85;
+          s.mesh.userData.legR.rotation.x *= 0.85;
+          return;
+        }
+        const target = s.pts[s.idx];
+        const dx = target[0] - s.mesh.position.x;
+        const dz = target[1] - s.mesh.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.25) {
+          s.idx = (s.idx + 1) % s.pts.length;
+          s.wait = 1.5 + (idx % 3);
+        } else {
+          const step = s.speed * dt;
+          s.mesh.position.x += (dx / dist) * step;
+          s.mesh.position.z += (dz / dist) * step;
+          const targetRot = Math.atan2(dx, dz);
+          s.mesh.rotation.y = targetRot;
+          const swing = Math.sin(t * 6.5 + idx) * 0.45;
+          s.mesh.userData.legL.rotation.x = swing;
+          s.mesh.userData.legR.rotation.x = -swing;
+          if (!s.mesh.userData.hasCart) {
+            s.mesh.userData.armL.rotation.x = -swing * 0.6;
+            s.mesh.userData.armR.rotation.x = swing * 0.6;
+          }
+        }
+      });
+
+      updateRaycast();
+      drawMinimap();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.onload = () => animate();
+  </script>
+</body>
+</html>
